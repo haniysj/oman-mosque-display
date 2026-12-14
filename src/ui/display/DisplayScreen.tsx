@@ -4,7 +4,7 @@ import { PRAYER_KEYS } from '../../domain/types';
 import { adhkarAt, adhkarForSlot, type DisplayState } from '../../core/engine';
 import { addKashida } from '../../core/kashida';
 import { formatClock, formatGregorianAr, toDigits, WEEKDAYS_AR } from '../../core/time';
-import { formatHijriAr, toHijri } from '../../core/hijri';
+import { formatHijriAr, hijriFor } from '../../core/hijri';
 import { coverage } from '../../core/timetable';
 import { getState, updateConfig, useApp } from '../../store/appStore';
 import { simulationInfo, stopSimulation } from '../../services/clock';
@@ -252,7 +252,7 @@ function Stage({ av, w, h, className = '', children }: { av: { w: number; h: num
 // ------------------------------------------------------------------------------ helpers
 
 function useDates(state: DisplayState, cfg: AppConfig) {
-  const hijri = formatHijriAr(toHijri(state.hijriDate, cfg.hijri.adjustment), cfg.display.digits);
+  const hijri = formatHijriAr(hijriFor(state.hijriDate, cfg.hijri), cfg.display.digits);
   const greg = formatGregorianAr(state.today, cfg.display.digits);
   const weekday = WEEKDAYS_AR[state.parts.weekday];
   return { hijri, greg, weekday };

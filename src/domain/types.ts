@@ -104,6 +104,8 @@ export interface HijriSettings {
   adjustment: number; // days, admin-controlled
   maxAdjustment: number; // range limit (default 3, expandable)
   changeAtMaghrib: boolean; // advance the displayed Hijri date after Maghrib
+  /** Hijri months fixed by the mosque: "1448-06" → Gregorian date of its 1st day (so a month is 29 or 30 days). */
+  monthStarts?: Record<string, string>;
 }
 
 export interface QuietSettings {

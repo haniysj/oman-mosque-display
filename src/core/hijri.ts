@@ -82,3 +82,64 @@ export function toHijri(dateKey: string, adjustment = 0): HijriDate {
 export function formatHijriAr(h: HijriDate, digits: DigitStyle): string {
   return `${toDigits(h.day, digits)} ${HIJRI_MONTHS_AR[h.month - 1]} ${toDigits(h.year, digits)}هـ`;
 }
+
+// ---------------------------------------------------------------- month length (29 / 30) set by the mosque
+
+/** A Hijri month key, e.g. "1448-06". */
+export const hijriMonthKey = (y: number, m: number) => `${y}-${String(m).padStart(2, '0')}`;
+const nextMonth = (y: number, m: number): [number, number] => (m === 12 ? [y + 1, 1] : [y, m + 1]);
+const dayDiff = (a: string, b: string) => { // b − a in days
+  const pa = parseDateKey(a)!, pb = parseDateKey(b)!;
+  return Math.round((Date.UTC(pb.y, pb.m - 1, pb.d) - Date.UTC(pa.y, pa.m - 1, pa.d)) / 86_400_000);
+};
+
+export interface HijriRules { adjustment: number; monthStarts?: Record<string, string> }
+
+/**
+ * The displayed Hijri date: the calendar (+ the ± days adjustment), then the month starts the
+ * administrator fixed (so a month can be 29 or 30 days as announced). After a fixed month the
+ * calendar takes over again from its next month start.
+ */
+export function hijriFor(dateKey: string, rules: HijriRules): HijriDate {
+  const base = (k: string) => toHijri(k, rules.adjustment);
+  const b = base(dateKey);
+  const starts = rules.monthStarts;
+  if (!starts) return b;
+  let best: { y: number; m: number; s: string } | null = null;
+  for (const [k, s] of Object.entries(starts)) {
+    const mm = /^(\d{4})-(\d{2})$/.exec(k);
+    if (!mm || !parseDateKey(s) || s > dateKey) continue;
+    if (!best || s > best.s) best = { y: +mm[1], m: +mm[2], s };
+  }
+  if (!best || dayDiff(best.s, dateKey) > 70) return b;
+  let { y, m, s } = best;
+  for (let i = 0; i < 3; i++) {
+    const [ny, nm] = nextMonth(y, m);
+    const fixedNext = starts[hijriMonthKey(ny, nm)];
+    let len: number;
+    if (fixedNext && parseDateKey(fixedNext) && fixedNext > s) len = Math.min(30, Math.max(29, dayDiff(s, fixedNext)));
+    else { const c = base(addDays(s, 29)); len = c.year === ny && c.month === nm ? 29 : 30; }
+    const n = dayDiff(s, dateKey);
+    if (n < len) return { year: y, month: m, day: n + 1, method: b.method };
+    s = addDays(s, len); y = ny; m = nm;
+    // back in step with the calendar (and nothing fixed for this month) → the calendar decides
+    if (!starts[hijriMonthKey(y, m)]) { const c = base(s); if (c.year === y && c.month === m && c.day === 1) return b; }
+  }
+  return b;
+}
+
+/** The first day (Gregorian) and length of the Hijri month that contains dateKey. */
+export function hijriMonthOf(dateKey: string, rules: HijriRules): { y: number; m: number; start: string; length: number } {
+  const h = hijriFor(dateKey, rules);
+  const start = addDays(dateKey, -(h.day - 1));
+  const end29 = hijriFor(addDays(start, 29), rules);
+  return { y: h.year, m: h.month, start, length: end29.month === h.month ? 30 : 29 };
+}
+
+/** Sets the length of the Hijri month that contains dateKey (29 or 30); returns the new month starts. */
+export function setHijriMonthLength(dateKey: string, rules: HijriRules, length: 29 | 30): Record<string, string> {
+  const cur = hijriMonthOf(dateKey, rules);
+  const [ny, nm] = nextMonth(cur.y, cur.m);
+  const keep = Object.fromEntries(Object.entries(rules.monthStarts ?? {}).filter(([, s]) => dayDiff(s, dateKey) < 400));
+  return { ...keep, [hijriMonthKey(cur.y, cur.m)]: cur.start, [hijriMonthKey(ny, nm)]: addDays(cur.start, length) };
+}

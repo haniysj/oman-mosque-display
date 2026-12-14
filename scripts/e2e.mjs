@@ -265,6 +265,32 @@ for (const tab of ['timetable', 'iqamah', 'friday', 'quiet', 'adhkar', 'diagnost
   await ctx.close();
 }
 
+// Hijri month of 29 or 30 days (settings)
+{
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' });
+  await ctx.addInitScript(SCREEN_INIT);
+  const page = await ctx.newPage(); const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+  await page.clock.install({ time: muscat(SAT, '15:20:00') });
+  await seed(page);
+  await page.evaluate(() => sessionStorage.setItem('omd-admin-tab', 'hijri'));
+  await adminLogin(ctx);
+  await page.goto(BASE + SCREEN + '#/admin'); await page.reload(); await page.clock.runFor(800);
+  await adminLogin(ctx, page); await page.clock.runFor(800); await enterLocal(page);
+  const box = page.getByTestId('hijri-month-length');
+  const lenNow = (await page.getByTestId('hijri-len-30').getAttribute('class')).includes('bg-teal') ? 30 : 29;
+  const other = lenNow === 30 ? 29 : 30;
+  const before = await box.textContent();
+  await page.getByTestId(`hijri-len-${other}`).click(); await page.clock.runFor(300);
+  const after = await box.textContent();
+  const stored = await page.evaluate(async () => { const d = await new Promise((r) => { const q = indexedDB.open('oman-mosque-display', 1); q.onsuccess = () => r(q.result); }); return new Promise((r) => { const g = d.transaction('kv').objectStore('kv').get('config'); g.onsuccess = () => r(g.result.hijri.monthStarts); }); });
+  ok(`hijri: the month can be set to ${other} days (last day changes, saved)`, (await page.getByTestId(`hijri-len-${other}`).getAttribute('class')).includes('bg-teal') && before !== after && !!stored && Object.keys(stored).length === 2, JSON.stringify(stored));
+  await box.screenshot({ path: `${OUT}/admin-hijri-month.png` });
+  await page.getByRole('button', { name: 'إعادة الأشهر إلى التقويم' }).click(); await page.clock.runFor(300);
+  ok('hijri: «إعادة الأشهر إلى التقويم» returns to the calendar', (await box.textContent()) === before);
+  ok('hijri month: no JS errors', !errs.length, errs.join('|'));
+  await ctx.close();
+}
+
 // Power-saving periods (settings)
 {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' });
