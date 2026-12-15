@@ -77,13 +77,19 @@ export function buildDayPlan(baseRec: DailyPrayerTimes, cfg: AppConfig): DayPlan
     }
     const adhanTs = muscatTimestamp(date, adhanMin);
     adhan[p] = adhanTs;
+    // a fixed iqamah must fall between this adhan and the next prayer (Fajr: sunrise; Isha: 3 h);
+    // a time typed as PM by mistake (e.g. Fajr «5:50 م» = 17:50) is read as AM when that fits
+    const nextKey = ({ fajr: 'sunrise', dhuhr: 'asr', asr: 'maghrib', maghrib: 'isha' } as Record<string, keyof DailyPrayerTimes>)[p];
+    const endMin = (nextKey && parseHHMM(rec[nextKey] as string)) || adhanMin + 180;
+    const inWindow = (m: number | null) => m !== null && m >= adhanMin && m < Math.max(endMin, adhanMin + 1);
+    const fit = (m: number | null) => (m === null || inWindow(m) ? m : inWindow(m - 720) ? m - 720 : m);
     const label = p === 'dhuhr' && isFriday ? cfg.friday.label || 'الجمعة' : NAMES[p];
     const slot = p === 'dhuhr' && isFriday ? 'jumuah' : p;
 
     // 1. date exception
     const ex = cfg.iqamah.dateExceptions.find((e) => e.date === date && e.prayer === slot);
-    const exMin = ex ? parseHHMM(ex.time) : null;
-    if (exMin !== null && exMin >= adhanMin) { iqamah[p] = { at: muscatTimestamp(date, exMin), how: 'exception' }; continue; }
+    const exMin = ex ? fit(parseHHMM(ex.time)) : null;
+    if (exMin !== null && inWindow(exMin)) { iqamah[p] = { at: muscatTimestamp(date, exMin), how: 'exception' }; continue; }
     if (ex) warnings.push(`استثناء إقامة ${label} بتاريخ ${date} غير صالح أو قبل الأذان — تم تجاهله`);
 
     // 1b. frozen iqamah (daily lock) — not on Friday's Jumu'ah slot, which has its own settings
@@ -91,13 +97,18 @@ export function buildDayPlan(baseRec: DailyPrayerTimes, cfg: AppConfig): DayPlan
     if (lock?.enabled) {
       let lm = parseHHMM(lock.time);
       if (lm !== null && lm < adhanMin && adhanMin >= 20 * 60 && lm < 3 * 60) lm += 1440;
-      if (lm !== null && lm >= adhanMin) { iqamah[p] = { at: muscatTimestamp(date, lm), how: 'lock' }; continue; }
-      warnings.push(lm === null ? `وقت تثبيت إقامة ${label} غير صالح — طُبّقت القاعدة المعتادة` : `تثبيت إقامة ${label} (${lock.time}) قبل وقت الأذان في ${date} — طُبّقت القاعدة المعتادة لهذا اليوم`);
+      const raw = lm;
+      lm = lm !== null && lm < 1440 ? fit(lm) : lm;
+      if (lm !== null && lm >= adhanMin && (inWindow(lm) || lm >= 1440)) {
+        if (raw !== lm) warnings.push(`تثبيت إقامة ${label} مكتوب ${lock.time} (مساءً) — عُدّ صباحاً ${String(Math.floor(lm / 60)).padStart(2, '0')}:${String(lm % 60).padStart(2, '0')}. صحّحه من «الإقامة».`);
+        iqamah[p] = { at: muscatTimestamp(date, lm), how: 'lock' }; continue;
+      }
+      warnings.push(lm === null ? `وقت تثبيت إقامة ${label} غير صالح — طُبّقت القاعدة المعتادة` : `تثبيت إقامة ${label} (${lock.time}) لا يقع بين أذانها والصلاة التالية في ${date} — طُبّقت القاعدة المعتادة لهذا اليوم`);
     }
 
     // 2. timetable record override
-    const recMin = parseHHMM(rec.iqamah?.[slot]);
-    if (recMin !== null && recMin >= adhanMin) { iqamah[p] = { at: muscatTimestamp(date, recMin), how: 'record' }; continue; }
+    const recMin = fit(parseHHMM(rec.iqamah?.[slot]));
+    if (recMin !== null && inWindow(recMin)) { iqamah[p] = { at: muscatTimestamp(date, recMin), how: 'record' }; continue; }
 
     // Friday has its own configuration
     if (p === 'dhuhr' && isFriday) {

@@ -77,6 +77,26 @@ describe('4b. frozen (locked) iqamah', () => {
     expect(p.iqamah.asr.how).toBe('delay');
     expect(p.warnings.join(' ')).toContain('تثبيت إقامة');
   });
+  it('a Fajr lock typed as PM by mistake (17:50) is read as 05:50 — never 10+ hours of waiting', () => {
+    const c = cfg();
+    const r = rec(SAT);
+    const fajr = r.fajr as string;
+    const [h, m] = fajr.split(':').map(Number);
+    const am = `${String(h).padStart(2, '0')}:${String(m + 20 > 59 ? m - 40 : m + 20).padStart(2, '0')}`;
+    const amMin = (m + 20 > 59 ? (h + 1) * 60 + m - 40 : h * 60 + m + 20);
+    const pm = `${String(Math.floor(amMin / 60) + 12).padStart(2, '0')}:${String(amMin % 60).padStart(2, '0')}`;
+    c.iqamah.locks = { fajr: { enabled: true, time: pm } };
+    const p = buildDayPlan(r, c);
+    expect(p.iqamah.fajr.how).toBe('lock');
+    expect(p.iqamah.fajr.at).toBe(at(SAT, `${String(Math.floor(amMin / 60)).padStart(2, '0')}:${String(amMin % 60).padStart(2, '0')}`));
+    expect(p.warnings.join(' ')).toContain('مساءً');
+    expect(am.length).toBe(5);
+  });
+  it('a lock after the next prayer falls back to the usual rule', () => {
+    const c = cfg();
+    c.iqamah.locks = { dhuhr: { enabled: true, time: '17:30' } };
+    expect(buildDayPlan(rec(SAT), c).iqamah.dhuhr.how).toBe('delay');
+  });
 });
 
 describe('4. iqamah delay calculation', () => {
