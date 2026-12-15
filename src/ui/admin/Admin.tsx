@@ -15,7 +15,7 @@ import { MosqueTimesSection } from './MosqueTimesSection';
 import { resetEditTarget } from './editTarget';
 import { Badge, Btn, Note } from './kit';
 import { TimetableSection, SOURCE_AR, sourceTone } from './TimetableSection';
-import { FridaySection, HijriSection, IqamahSection, QuietSection } from './PrayerSections';
+import { FridaySection, HijriSection, IqamahSection, MosqueHijriSection, QuietSection } from './PrayerSections';
 import { AdhkarSection, BackupSection, DiagnosticsSection, DisplaySection } from './OtherSections';
 import { CloudSection } from './CloudSection';
 import { adminInit, adminLogin, adminLoginOffline, adminStatus, hasOfflineVerifier, useCloud } from '../../services/cloud';
@@ -27,6 +27,7 @@ const TABS = [
   { id: 'iqamah', label: 'الإقامة' },
   { id: 'friday', label: 'الجمعة' },
   { id: 'hijri', label: 'التاريخ الهجري' },
+  { id: 'mosqueHijri', label: 'التاريخ الهجري للمسجد' },
   { id: 'quiet', label: 'الشاشة السوداء والأذكار' },
   { id: 'adhkar', label: 'الأذكار' },
   { id: 'display', label: 'العرض' },
@@ -37,7 +38,7 @@ const TABS = [
 type TabId = (typeof TABS)[number]['id'];
 /** Settings that belong to one mosque (edited for the mosque chosen at the top). */
 // the Hijri date is one setting for all mosques (general administrator) — not part of a mosque's profile
-const PER_MOSQUE: TabId[] = ['mosqueTimes', 'iqamah', 'friday', 'quiet', 'adhkar', 'display'];
+const PER_MOSQUE: TabId[] = ['mosqueTimes', 'iqamah', 'friday', 'mosqueHijri', 'quiet', 'adhkar', 'display'];
 /** What a mosque supervisor may open. */
 const MOSQUE_TABS: TabId[] = [...PER_MOSQUE, 'diagnostics'];
 
@@ -196,6 +197,7 @@ function AdminPanel({ onClose }: { onClose: () => void }) {
     iqamah: <IqamahSection />,
     friday: <FridaySection />,
     hijri: <HijriSection />,
+    mosqueHijri: <MosqueHijriSection />,
     quiet: <QuietSection onPreview={previewSequence} />,
     adhkar: <AdhkarSection onPreview={previewAdhkar} />,
     display: <DisplaySection />,

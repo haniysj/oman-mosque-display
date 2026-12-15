@@ -425,7 +425,17 @@ ok('laptop: still no JS errors', errs.length === 0, errs.join('|'));
   ok('sign-in: automatic after typing the password', (await q.getByPlaceholder('كلمة المرور', { exact: true }).count()) === 0 && (await q.locator('aside nav').count()) === 1);
   const navText = await q.locator('aside nav').textContent();
   ok('mosque supervisor: only this mosque\'s pages (timetable, iqamah, display… — no mosques / passwords)', navText.includes('جدول المواقيت') && navText.includes('الإقامة') && navText.includes('العرض') && !navText.includes('المساجد والمزامنة') && !navText.includes('كلمات المرور'), navText);
-  ok('mosque supervisor: no Hijri page (set by the general administrator for all mosques)', !(await q.locator('aside nav').textContent()).includes('التاريخ الهجري'));
+  const qside = await q.locator('aside nav').textContent();
+  ok('mosque supervisor: only the Hijri page of his mosque (not the platform one)', qside.includes('التاريخ الهجري للمسجد') && !qside.replace('التاريخ الهجري للمسجد', '').includes('التاريخ الهجري'));
+  {
+    const globalBefore = JSON.stringify(db.hijri);
+    await q.getByRole('button', { name: 'التاريخ الهجري للمسجد' }).first().click(); await q.waitForTimeout(800);
+    await q.getByTestId('hijri-mosque').getByText('تقويم هجري خاص بهذا المسجد').click(); await q.waitForTimeout(500);
+    await q.getByRole('button', { name: '+ يوم' }).click(); await q.waitForTimeout(3500);
+    const nh = db.mosques.get('noor-muttrah').config.hijri;
+    ok('mosque supervisor: his own Hijri setting is saved for his mosque only', nh?.own === true && JSON.stringify(db.hijri) === globalBefore && !db.mosques.get('sq-muscat').config.hijri?.own, JSON.stringify(nh));
+    await q.getByRole('button', { name: 'جدول المواقيت' }).first().click(); await q.waitForTimeout(800);
+  }
   ok('mosque supervisor: enters «مسجد النور» profile directly (no other mosque, no exit)', (await q.getByTestId('profile-name').textContent()).includes('مسجد النور') && (await q.getByRole('button', { name: 'الخروج من ملف المسجد' }).count()) === 0);
   // «جدول المواقيت»: edit today's Fajr for this mosque only
   const todayKey = '2026-10-10';

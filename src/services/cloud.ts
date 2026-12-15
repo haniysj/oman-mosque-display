@@ -256,7 +256,9 @@ export function syncNow(force = false): Promise<boolean> {
       const local = getState();
       const config = mergeRemoteConfig(local.config, b.mosque.config, b.mosque, b.timetable?.calibration ?? null);
       // the Hijri date is one setting for all mosques (general administrator)
-      if (b.hijri?.value && typeof b.hijri.value === 'object') config.hijri = { ...config.hijri, ...b.hijri.value };
+      // (unless this mosque's supervisor chose its own Hijri setting for this mosque)
+      const ownHijri = !!(b.mosque.config as { hijri?: { own?: boolean } } | null)?.hijri?.own;
+      if (!ownHijri && b.hijri?.value && typeof b.hijri.value === 'object') config.hijri = { ...config.hijri, ...b.hijri.value, own: false };
       // No timetable for this wilayat → clear (never keep another wilayat's times on screen)
       const schedule = b.timetable && isValidScheduleShape(b.timetable.schedule) ? b.timetable.schedule : null;
       const adhkar = Array.isArray(b.mosque.adhkar) && b.mosque.adhkar.length ? b.mosque.adhkar : undefined;

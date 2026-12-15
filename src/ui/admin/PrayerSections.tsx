@@ -212,37 +212,69 @@ export function HijriSection() {
   if (!h) return <Note>جارٍ تحميل إعداد التاريخ الهجري…</Note>;
   const update = (fn: (x: HijriSettings) => void) => {
     const next = { ...h, monthStarts: { ...(h.monthStarts ?? {}) } }; fn(next); setH(next);
-    void updateConfig((c) => { c.hijri = { ...c.hijri, ...next }; }); // this screen shows it at once
+    if (!local.hijri.own) void updateConfig((c) => { c.hijri = { ...c.hijri, ...next, own: false }; }); // this screen shows it at once (unless its mosque has its own)
     setState('saving'); setErr('');
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => { setGlobalHijri(next).then(() => setState('saved'), (e) => { setState('error'); setErr((e as Error).message); }); }, 700);
   };
-  const today = muscatDateKey(now());
-  const base = toHijri(today, 0);
-  const adj = hijriFor(today, h);
-  const digits = local.display.digits;
   return (
     <Card title="التاريخ الهجري — لكل المساجد" actions={state === 'saving' ? <Badge tone="saffron">جارٍ الحفظ…</Badge> : state === 'saved' ? <Badge tone="teal">محفوظ لكل المساجد</Badge> : state === 'error' ? <Badge tone="rose">لم يُحفظ</Badge> : undefined}>
       <div className="flex flex-col gap-3" data-testid="hijri-global">
-        <Note>هذا الإعداد <b>واحد لكل المساجد</b>: أي تعديل هنا يصل إلى جميع شاشات المساجد خلال 5 دقائق. يغيّر التاريخ الهجري المعروض فقط، ولا يؤثر على التاريخ الميلادي ولا على المواقيت. يعتمد تقويم أم القرى ثم تعديلك ليوافق إعلان رؤية الهلال في سلطنة عُمان.</Note>
+        <Note>هذا الإعداد <b>لكل المساجد</b>: يصل إلى جميع شاشات المساجد خلال 5 دقائق، ما عدا مسجداً اختار مشرفه تقويماً خاصاً به (من «التاريخ الهجري للمسجد» داخل ملفه). يغيّر التاريخ الهجري المعروض فقط، ولا يؤثر على الميلادي ولا على المواقيت.</Note>
         {err && <Note tone="error">{err}</Note>}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="rounded-xl border border-line p-3"><div className="text-[12px] text-muted">بدون تعديل ({base.method === 'umalqura' ? 'أم القرى' : 'جدولي'})</div><div className="text-[18px] font-bold text-ink2">{formatHijriAr(base, digits)}</div></div>
-          <div className="rounded-xl border border-teal bg-teal-soft/40 p-3"><div className="text-[12px] text-muted">المعروض على شاشات المساجد</div><div className="text-[18px] font-extrabold text-ink">{formatHijriAr(adj, digits)}</div></div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Btn onClick={() => update((x) => { x.adjustment = Math.max(-x.maxAdjustment, x.adjustment - 1); })} disabled={h.adjustment <= -h.maxAdjustment}>− يوم</Btn>
-          <span className="min-w-[90px] text-center text-[20px] font-extrabold text-ink" dir="ltr">{h.adjustment > 0 ? '+' : ''}{toDigits(h.adjustment, 'western')}</span>
-          <Btn onClick={() => update((x) => { x.adjustment = Math.min(x.maxAdjustment, x.adjustment + 1); })} disabled={h.adjustment >= h.maxAdjustment}>+ يوم</Btn>
-          <Btn kind="ghost" onClick={() => update((x) => { x.adjustment = 0; })}><IconRestore size={16} />إعادة إلى صفر</Btn>
-        </div>
-        <Grid>
-          <Field label="أقصى مدى للتعديل" hint="الافتراضي ±3 أيام، ويمكن توسيعه."><NumberInput value={h.maxAdjustment} min={3} max={10} suffix="أيام" onCommit={(v) => update((x) => { x.maxAdjustment = v; x.adjustment = Math.max(-v, Math.min(v, x.adjustment)); })} /></Field>
-        </Grid>
-        <HijriMonthLength h={h} digits={digits} update={update} />
-        <Toggle checked={h.changeAtMaghrib} onChange={(v) => update((x) => { x.changeAtMaghrib = v; })} label="تغيير التاريخ الهجري عند المغرب" hint="يبدأ اليوم الهجري شرعاً بغروب الشمس. عند التفعيل يتقدم التاريخ الهجري المعروض بعد أذان المغرب." />
+        <HijriEditor h={h} digits={local.display.digits} update={update} shownLabel="المعروض على شاشات المساجد" />
       </div>
     </Card>
+  );
+}
+
+/** «التاريخ الهجري للمسجد» (inside a mosque profile): follow the platform's setting, or this mosque's own. */
+export function MosqueHijriSection() {
+  const cfg = useEditCfg();
+  const ready = useEditReady();
+  const [g, setG] = useState<Partial<HijriSettings> | null>(null);
+  useEffect(() => { let off = false; getGlobalHijri().then((x) => { if (!off) setG(x?.value ?? {}); }).catch(() => { if (!off) setG({}); }); return () => { off = true; }; }, []);
+  if (!ready || !g) return null;
+  const own = !!cfg.hijri.own;
+  const effective: HijriSettings = own ? cfg.hijri : { ...cfg.hijri, ...g };
+  const update = (fn: (x: HijriSettings) => void) => editConfig((c) => { const x = { ...c.hijri, monthStarts: { ...(c.hijri.monthStarts ?? {}) } }; fn(x); c.hijri = { ...x, own: true }; });
+  return (
+    <Card title="التاريخ الهجري لهذا المسجد">
+      <div className="flex flex-col gap-3" data-testid="hijri-mosque">
+        <Toggle checked={own} label="تقويم هجري خاص بهذا المسجد"
+          hint={own ? 'التعديلات هنا لهذا المسجد فقط، ولا تتأثر بإعداد المشرف العام.' : 'المسجد يتبع الآن التاريخ الهجري الذي يضبطه المشرف العام لكل المساجد.'}
+          onChange={(v) => editConfig((c) => { c.hijri = v ? { ...c.hijri, ...g, own: true } : { ...c.hijri, own: false }; })} />
+        {own
+          ? <HijriEditor h={effective} digits={cfg.display.digits} update={update} shownLabel="المعروض على شاشات هذا المسجد" />
+          : <div className="rounded-xl border border-teal bg-teal-soft/40 p-3"><div className="text-[12px] text-muted">المعروض على شاشات هذا المسجد (إعداد المشرف العام)</div><div className="text-[18px] font-extrabold text-ink">{formatHijriAr(hijriFor(muscatDateKey(now()), effective), cfg.display.digits)}</div></div>}
+      </div>
+    </Card>
+  );
+}
+
+/** The Hijri controls (± days, month 29/30, change at Maghrib) — shared by the platform and a mosque's own setting. */
+function HijriEditor({ h, digits, update, shownLabel }: { h: HijriSettings; digits: AppConfig['display']['digits']; update: (fn: (x: HijriSettings) => void) => void; shownLabel: string }) {
+  const today = muscatDateKey(now());
+  const base = toHijri(today, 0);
+  const adj = hijriFor(today, h);
+  return (
+    <>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="rounded-xl border border-line p-3"><div className="text-[12px] text-muted">بدون تعديل ({base.method === 'umalqura' ? 'أم القرى' : 'جدولي'})</div><div className="text-[18px] font-bold text-ink2">{formatHijriAr(base, digits)}</div></div>
+        <div className="rounded-xl border border-teal bg-teal-soft/40 p-3"><div className="text-[12px] text-muted">{shownLabel}</div><div className="text-[18px] font-extrabold text-ink">{formatHijriAr(adj, digits)}</div></div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Btn onClick={() => update((x) => { x.adjustment = Math.max(-x.maxAdjustment, x.adjustment - 1); })} disabled={h.adjustment <= -h.maxAdjustment}>− يوم</Btn>
+        <span className="min-w-[90px] text-center text-[20px] font-extrabold text-ink" dir="ltr">{h.adjustment > 0 ? '+' : ''}{toDigits(h.adjustment, 'western')}</span>
+        <Btn onClick={() => update((x) => { x.adjustment = Math.min(x.maxAdjustment, x.adjustment + 1); })} disabled={h.adjustment >= h.maxAdjustment}>+ يوم</Btn>
+        <Btn kind="ghost" onClick={() => update((x) => { x.adjustment = 0; })}><IconRestore size={16} />إعادة إلى صفر</Btn>
+      </div>
+      <Grid>
+        <Field label="أقصى مدى للتعديل" hint="الافتراضي ±3 أيام، ويمكن توسيعه."><NumberInput value={h.maxAdjustment} min={3} max={10} suffix="أيام" onCommit={(v) => update((x) => { x.maxAdjustment = v; x.adjustment = Math.max(-v, Math.min(v, x.adjustment)); })} /></Field>
+      </Grid>
+      <HijriMonthLength h={h} digits={digits} update={update} />
+      <Toggle checked={h.changeAtMaghrib} onChange={(v) => update((x) => { x.changeAtMaghrib = v; })} label="تغيير التاريخ الهجري عند المغرب" hint="يبدأ اليوم الهجري شرعاً بغروب الشمس. عند التفعيل يتقدم التاريخ الهجري المعروض بعد أذان المغرب." />
+    </>
   );
 }
 

@@ -106,6 +106,8 @@ export interface HijriSettings {
   changeAtMaghrib: boolean; // advance the displayed Hijri date after Maghrib
   /** Hijri months fixed by the mosque: "1448-06" → Gregorian date of its 1st day (so a month is 29 or 30 days). */
   monthStarts?: Record<string, string>;
+  /** Mosque config only: true = this mosque uses its own Hijri setting instead of the platform's. */
+  own?: boolean;
 }
 
 export interface QuietSettings {
