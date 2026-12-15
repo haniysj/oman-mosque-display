@@ -11,7 +11,7 @@
  * The app works fully without this module; nothing here is required for the display.
  */
 import { useSyncExternalStore } from 'react';
-import type { AdhkarItem, AppConfig, DisplayPreferences, PrayerSchedule } from '../domain/types';
+import type { AdhkarItem, AppConfig, DisplayPreferences, HijriSettings, PrayerSchedule } from '../domain/types';
 import { defaultAdhkar, defaultConfig, mergeConfig } from '../domain/defaults';
 import { findWilayat, locationLabel } from '../domain/oman';
 import { applyCloudData, getState, log, onLocalChange } from '../store/appStore';
@@ -43,6 +43,7 @@ export interface CloudStatus {
   mosqueVersion: number | null;
   timetableVersion: number | null;
   wilayatId: string | null;
+  hijriVersion: number | null; // the platform-wide Hijri setting (general administrator)
   admin: boolean; // signed in on this device (this page session) — general administrator OR mosque supervisor
   role: 'super' | 'mosque' | null; // super = general administrator (all mosques); mosque = only `codes`
   codes: string[]; // mosques a mosque supervisor may edit
@@ -52,18 +53,18 @@ export interface CloudStatus {
 const readJson = <T>(k: string): T | null => { try { return JSON.parse(localStorage.getItem(k) || 'null') as T; } catch { return null; } };
 const writeJson = (k: string, v: unknown) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch { /* ignore */ } };
 
-const meta0 = readJson<Pick<CloudStatus, 'lastSyncAt' | 'mosqueVersion' | 'timetableVersion' | 'wilayatId'>>(LS_META);
+const meta0 = readJson<Pick<CloudStatus, 'lastSyncAt' | 'mosqueVersion' | 'timetableVersion' | 'wilayatId' | 'hijriVersion'>>(LS_META);
 let status: CloudStatus = {
   binding: readJson(LS_BINDING),
   syncing: false, lastError: null, admin: false, role: null, codes: [], pendingUpload: false,
   lastSyncAt: meta0?.lastSyncAt ?? null, mosqueVersion: meta0?.mosqueVersion ?? null,
-  timetableVersion: meta0?.timetableVersion ?? null, wilayatId: meta0?.wilayatId ?? null,
+  timetableVersion: meta0?.timetableVersion ?? null, wilayatId: meta0?.wilayatId ?? null, hijriVersion: meta0?.hijriVersion ?? null,
 };
 let adminPassword: string | null = null;
 const subs = new Set<() => void>();
 const set = (p: Partial<CloudStatus>) => {
   status = { ...status, ...p };
-  writeJson(LS_META, { lastSyncAt: status.lastSyncAt, mosqueVersion: status.mosqueVersion, timetableVersion: status.timetableVersion, wilayatId: status.wilayatId });
+  writeJson(LS_META, { lastSyncAt: status.lastSyncAt, mosqueVersion: status.mosqueVersion, timetableVersion: status.timetableVersion, wilayatId: status.wilayatId, hijriVersion: status.hijriVersion });
   subs.forEach((s) => s());
 };
 export const useCloud = () => useSyncExternalStore((cb) => { subs.add(cb); return () => subs.delete(cb); }, () => status);
@@ -233,6 +234,7 @@ async function restoreOwnSettings() {
 interface Bundle {
   mosque: { code: string; name_ar: string; governorate_id: string; wilayat_id: string; config: unknown; adhkar: AdhkarItem[] | null; version: number };
   timetable: { wilayat_id: string; schedule: PrayerSchedule; calibration: CalibrationProfile | null; version: number } | null;
+  hijri?: { value: Partial<HijriSettings>; version: number } | null;
 }
 
 let syncing: Promise<boolean> | null = null;
@@ -245,14 +247,16 @@ export function syncNow(force = false): Promise<boolean> {
     set({ syncing: true });
     try {
       const code = status.binding!.code;
-      const v = await rpc<{ mosque_version: number; timetable_version: number | null; wilayat_id: string } | null>('mosque_versions', { p_code: code });
+      const v = await rpc<{ mosque_version: number; timetable_version: number | null; wilayat_id: string; hijri_version?: number | null } | null>('mosque_versions', { p_code: code });
       if (!v) throw new Error(`المسجد «${code}» غير موجود في السحابة`);
-      const changed = force || v.mosque_version !== status.mosqueVersion || (v.timetable_version ?? null) !== status.timetableVersion || v.wilayat_id !== status.wilayatId;
+      const changed = force || v.mosque_version !== status.mosqueVersion || (v.timetable_version ?? null) !== status.timetableVersion || v.wilayat_id !== status.wilayatId || (v.hijri_version !== undefined && (v.hijri_version ?? null) !== status.hijriVersion);
       if (!changed) { set({ lastSyncAt: new Date().toISOString(), lastError: null }); return false; }
       const b = await rpc<Bundle | null>('mosque_bundle', { p_code: code });
       if (!b) throw new Error(`المسجد «${code}» غير موجود في السحابة`);
       const local = getState();
       const config = mergeRemoteConfig(local.config, b.mosque.config, b.mosque, b.timetable?.calibration ?? null);
+      // the Hijri date is one setting for all mosques (general administrator)
+      if (b.hijri?.value && typeof b.hijri.value === 'object') config.hijri = { ...config.hijri, ...b.hijri.value };
       // No timetable for this wilayat → clear (never keep another wilayat's times on screen)
       const schedule = b.timetable && isValidScheduleShape(b.timetable.schedule) ? b.timetable.schedule : null;
       const adhkar = Array.isArray(b.mosque.adhkar) && b.mosque.adhkar.length ? b.mosque.adhkar : undefined;
@@ -260,7 +264,7 @@ export function syncNow(force = false): Promise<boolean> {
       resetUploadBaseline();
       set({
         binding: { ...status.binding!, code, name: b.mosque.name_ar },
-        mosqueVersion: b.mosque.version, timetableVersion: b.timetable?.version ?? null, wilayatId: b.mosque.wilayat_id,
+        mosqueVersion: b.mosque.version, timetableVersion: b.timetable?.version ?? null, wilayatId: b.mosque.wilayat_id, hijriVersion: b.hijri?.version ?? null,
         lastSyncAt: new Date().toISOString(), lastError: null,
       });
       writeJson(LS_BINDING, { ...status.binding });
@@ -627,4 +631,16 @@ export function startCloud() {
 /** After a cloud download, the hashes reflect the downloaded data (so it is not echoed back). */
 export function resetUploadBaseline() {
   lastSharedHash = JSON.stringify(sharedConfig(getState().config));
+}
+
+// ---------------------------------------------------------------- Hijri date for all mosques (v6)
+
+/** The platform-wide Hijri setting (null before the v6 SQL update / when none is saved). */
+export async function getGlobalHijri(): Promise<{ value: Partial<HijriSettings>; version: number } | null> {
+  try { return await rpc<{ value: Partial<HijriSettings>; version: number } | null>('mosque_hijri_get'); } catch (e) { if (e instanceof MissingRpcError) return null; throw e; }
+}
+/** Saves the Hijri setting for ALL mosques (general administrator); this screen updates at once. */
+export async function setGlobalHijri(h: HijriSettings) {
+  await rpc('mosque_admin_set_hijri', { p_password: requirePw(), p_hijri: { adjustment: h.adjustment, maxAdjustment: h.maxAdjustment, changeAtMaghrib: h.changeAtMaghrib, monthStarts: h.monthStarts ?? {} } });
+  if (status.binding) void syncNow(true);
 }

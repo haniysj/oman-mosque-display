@@ -7,7 +7,7 @@ const results = [];
 const ok = (n, c, x = '') => { results.push(c); console.log(`${c ? 'PASS' : 'FAIL'}  ${n} ${x}`); };
 
 // ---- fake backend (mirrors supabase/mosque-cloud.sql semantics)
-const db = { pw: null, mosques: new Map(), tables: new Map(), def: null, mpw: new Map(), sessions: new Map() };
+const db = { pw: null, mosques: new Map(), tables: new Map(), def: null, mpw: new Map(), sessions: new Map(), hijri: null };
 const calls = [];
 function handle(fn, a) {
   calls.push(fn);
@@ -22,6 +22,8 @@ function handle(fn, a) {
     case 'mosque_admin_status': return { initialized: !!db.pw };
     case 'mosque_session_start': { if (String(a.p_password).startsWith('omds_')) throw 'BAD_PASSWORD'; const r = handle('mosque_auth', a); const token = 'omds_' + Math.random().toString(36).slice(2); db.sessions.set(token, { pw: a.p_password }); return { ...r, token, expires_at: new Date(Date.now() + 12 * 3600e3).toISOString() }; }
     case 'mosque_session_end': return db.sessions.delete(a.p_token);
+    case 'mosque_hijri_get': return db.hijri;
+    case 'mosque_admin_set_hijri': auth(); db.hijri = { value: a.p_hijri, version: (db.hijri?.version ?? 0) + 1 }; return { version: db.hijri.version };
     case 'mosque_admin_init': if (db.pw) throw 'ALREADY_INITIALIZED'; db.pw = a.p_password; return true;
     case 'mosque_admin_login': auth(); return true;
     case 'mosque_auth': { if (db.pw && a.p_password === db.pw) return { role: 'super' }; const codes = [...db.mpw].filter(([, v]) => v === a.p_password).map(([k]) => k).sort(); if (!codes.length) throw 'BAD_PASSWORD'; return { role: 'mosque', codes }; }
@@ -33,8 +35,8 @@ function handle(fn, a) {
     case 'mosque_admin_set_default': auth(); if (a.p_code && !db.mosques.has(a.p_code)) throw 'mosque_not_found'; db.def = a.p_code || null; return true;
     case 'mosque_list': return [...db.mosques.values()].sort((x, y) => (x.governorate_id + x.wilayat_id + x.name_ar).localeCompare(y.governorate_id + y.wilayat_id + y.name_ar)).map((m) => ({ code: m.code, name_ar: m.name_ar, governorate_id: m.governorate_id, wilayat_id: m.wilayat_id, version: m.version, updated_at: new Date().toISOString(), timetable_version: db.tables.get(m.wilayat_id)?.version ?? null, timetable_days: Object.keys(db.tables.get(m.wilayat_id)?.schedule.days ?? {}).length }));
     case 'mosque_timetables_summary': return [...db.tables.values()].map((t) => ({ wilayat_id: t.wilayat_id, governorate_id: t.governorate_id, version: t.version, updated_at: new Date().toISOString(), days: Object.keys(t.schedule.days).length, calibrated: !!t.calibration, mosques: [...db.mosques.values()].filter((m) => m.wilayat_id === t.wilayat_id).length }));
-    case 'mosque_versions': { const m = db.mosques.get(a.p_code); if (!m) return null; return { mosque_version: m.version, wilayat_id: m.wilayat_id, timetable_version: db.tables.get(m.wilayat_id)?.version ?? null }; }
-    case 'mosque_bundle': { const m = db.mosques.get(a.p_code); if (!m) return null; const t = db.tables.get(m.wilayat_id); return { mosque: { ...m }, timetable: t ? { ...t } : null }; }
+    case 'mosque_versions': { const m = db.mosques.get(a.p_code); if (!m) return null; return { mosque_version: m.version, wilayat_id: m.wilayat_id, timetable_version: db.tables.get(m.wilayat_id)?.version ?? null, hijri_version: db.hijri?.version ?? null }; }
+    case 'mosque_bundle': { const m = db.mosques.get(a.p_code); if (!m) return null; const t = db.tables.get(m.wilayat_id); return { mosque: { ...m }, timetable: t ? { ...t } : null, hijri: db.hijri }; }
     case 'mosque_admin_upsert_mosque': { auth(); const prev = db.mosques.get(a.p_code); const m = { code: a.p_code, name_ar: a.p_name_ar, governorate_id: a.p_governorate_id, wilayat_id: a.p_wilayat_id, config: a.p_config ?? prev?.config, adhkar: a.p_adhkar ?? prev?.adhkar, version: (prev?.version ?? 0) + 1 }; db.mosques.set(a.p_code, m); return { version: m.version }; }
     case 'mosque_admin_upsert_timetable': { auth(); const prev = db.tables.get(a.p_wilayat_id); const t = { wilayat_id: a.p_wilayat_id, governorate_id: a.p_governorate_id, schedule: a.p_schedule, calibration: a.p_calibration, version: (prev?.version ?? 0) + 1 }; db.tables.set(a.p_wilayat_id, t); return { version: t.version }; }
     case 'mosque_admin_delete_mosque': auth(); return db.mosques.delete(a.p_code);
@@ -318,6 +320,26 @@ ok('mosque edited in cloud', db.mosques.get('noor-muttrah')?.name_ar === 'مسج
 await p.getByRole('button', { name: 'جدول المواقيت' }).first().click(); await p.clock.runFor(1500);
 const wtText = await p.getByText('جداول الولايات', { exact: true }).locator('xpath=ancestor::section[1]').textContent();
 ok('stored timetables list wilayat + mosques', wtText.includes('مسقط') && wtText.includes('مسجد النور الكبير') && wtText.includes('يوماً'), wtText.slice(0, 160));
+// 6a) Hijri date: one setting for ALL mosques (general administrator)
+{
+  await t.goto(BASE + '/m/samail-jami'); await t.waitForTimeout(2500);
+  const hijriText = () => t.evaluate(() => (document.body.innerText.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)).match(/\d+ [^\d\n]+ \d{4}هـ/) || [''])[0]);
+  const before = await hijriText();
+  await p.bringToFront();
+  await p.getByRole('button', { name: 'التاريخ الهجري' }).first().click(); await p.clock.runFor(1500); await p.waitForTimeout(800);
+  const side = await p.locator('aside nav').textContent();
+  ok('hijri: a general setting (not inside a mosque profile)', (await p.getByTestId('hijri-global').count()) === 1 && (await p.getByTestId('profile-bar').count()) === 0 && side.indexOf('التاريخ الهجري') < side.indexOf('ملف المسجد'));
+  await p.getByRole('button', { name: '+ يوم' }).click(); await p.clock.runFor(1500); await p.waitForTimeout(1500);
+  ok('hijri: saved once for the whole platform', db.hijri?.value?.adjustment === 1 && db.hijri.version >= 1, JSON.stringify(db.hijri));
+  await p.screenshot({ path: `${OUT}/admin-hijri-global.png` });
+  await t.bringToFront(); await t.reload(); await t.waitForTimeout(3000);
+  const after1 = await hijriText();
+  ok('hijri: the mosque screens take it', !!before && after1 !== before, `${before} → ${after1}`);
+  await p.bringToFront();
+  await p.getByRole('button', { name: 'إعادة إلى صفر' }).click(); await p.clock.runFor(1500); await p.waitForTimeout(1500);
+  ok('hijri: back to 0 for all', db.hijri.value.adjustment === 0);
+}
+
 // 6c) Iqamah page: pick a mosque at the top — edits go to THAT mosque only
 {
   await p.getByRole('button', { name: 'الإقامة' }).first().click(); await p.clock.runFor(1500);
@@ -403,6 +425,7 @@ ok('laptop: still no JS errors', errs.length === 0, errs.join('|'));
   ok('sign-in: automatic after typing the password', (await q.getByPlaceholder('كلمة المرور', { exact: true }).count()) === 0 && (await q.locator('aside nav').count()) === 1);
   const navText = await q.locator('aside nav').textContent();
   ok('mosque supervisor: only this mosque\'s pages (timetable, iqamah, display… — no mosques / passwords)', navText.includes('جدول المواقيت') && navText.includes('الإقامة') && navText.includes('العرض') && !navText.includes('المساجد والمزامنة') && !navText.includes('كلمات المرور'), navText);
+  ok('mosque supervisor: no Hijri page (set by the general administrator for all mosques)', !(await q.locator('aside nav').textContent()).includes('التاريخ الهجري'));
   ok('mosque supervisor: enters «مسجد النور» profile directly (no other mosque, no exit)', (await q.getByTestId('profile-name').textContent()).includes('مسجد النور') && (await q.getByRole('button', { name: 'الخروج من ملف المسجد' }).count()) === 0);
   // «جدول المواقيت»: edit today's Fajr for this mosque only
   const todayKey = '2026-10-10';

@@ -36,7 +36,8 @@ const TABS = [
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
 /** Settings that belong to one mosque (edited for the mosque chosen at the top). */
-const PER_MOSQUE: TabId[] = ['mosqueTimes', 'iqamah', 'friday', 'hijri', 'quiet', 'adhkar', 'display'];
+// the Hijri date is one setting for all mosques (general administrator) — not part of a mosque's profile
+const PER_MOSQUE: TabId[] = ['mosqueTimes', 'iqamah', 'friday', 'quiet', 'adhkar', 'display'];
 /** What a mosque supervisor may open. */
 const MOSQUE_TABS: TabId[] = [...PER_MOSQUE, 'diagnostics'];
 

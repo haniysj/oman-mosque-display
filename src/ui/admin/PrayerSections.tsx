@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import type { AppConfig, IqamahRule, PrayerKey, PrayerSchedule, SleepPeriod, SleepSettings } from '../../domain/types';
+import { useEffect, useRef, useState } from 'react';
+import type { AppConfig, HijriSettings, IqamahRule, PrayerKey, PrayerSchedule, SleepPeriod, SleepSettings } from '../../domain/types';
 import { PRAYER_KEYS } from '../../domain/types';
 import { DEFAULT_IQAMAH_DELAYS, defaultConfig } from '../../domain/defaults';
 import { buildDayPlan } from '../../core/iqamah';
@@ -7,6 +7,8 @@ import { addDays, formatGregorianAr, formatTimestamp, muscatDateKey, toDigits, W
 import { HIJRI_MONTHS_AR, formatHijriAr, hijriFor, hijriMonthOf, setHijriMonthLength, toHijri } from '../../core/hijri';
 import { editConfig, useEditCfg, useEditReady, useEditSchedule } from './editTarget';
 import { now } from '../../services/clock';
+import { getGlobalHijri, setGlobalHijri } from '../../services/cloud';
+import { updateConfig, useApp } from '../../store/appStore';
 import { Badge, Btn, Card, DateInput, Field, Grid, Note, NumberInput, Select, TextInput, TimeInput, Toggle } from './kit';
 import { IconPlus, IconRestore, IconTrash } from '../common/icons';
 
@@ -192,34 +194,53 @@ export function FridaySection() {
   );
 }
 
+/**
+ * «التاريخ الهجري لكل المساجد»: one setting for the whole platform, edited by the general administrator
+ * (saved to the cloud; every mosque screen takes it within 5 minutes).
+ */
 export function HijriSection() {
-  const cfg = useEditCfg();
-  const ready = useEditReady();
-  const h = cfg.hijri;
+  const local = useApp((s) => s.config);
+  const [h, setH] = useState<HijriSettings | null>(null);
+  const [state, setState] = useState<'' | 'saving' | 'saved' | 'error'>('');
+  const [err, setErr] = useState('');
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    let off = false;
+    getGlobalHijri().then((g) => { if (!off) setH({ ...local.hijri, ...(g?.value ?? {}) }); }).catch(() => { if (!off) setH({ ...local.hijri }); });
+    return () => { off = true; if (timer.current) clearTimeout(timer.current); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!h) return <Note>جارٍ تحميل إعداد التاريخ الهجري…</Note>;
+  const update = (fn: (x: HijriSettings) => void) => {
+    const next = { ...h, monthStarts: { ...(h.monthStarts ?? {}) } }; fn(next); setH(next);
+    void updateConfig((c) => { c.hijri = { ...c.hijri, ...next }; }); // this screen shows it at once
+    setState('saving'); setErr('');
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => { setGlobalHijri(next).then(() => setState('saved'), (e) => { setState('error'); setErr((e as Error).message); }); }, 700);
+  };
   const today = muscatDateKey(now());
-  const set = (fn: (c: typeof cfg) => void) => void editConfig(fn);
   const base = toHijri(today, 0);
   const adj = hijriFor(today, h);
-  if (!ready) return null;
+  const digits = local.display.digits;
   return (
-    <Card title="التاريخ الهجري">
-      <div className="flex flex-col gap-3">
-        <Note>التعديل يغيّر التاريخ الهجري المعروض فقط، ولا يؤثر على التاريخ الميلادي ولا على جدول المواقيت. يعتمد التطبيق تقويم أم القرى المدمج في المتصفح دون إنترنت، ثم يُطبّق تعديلك ليوافق إعلان رؤية الهلال في سلطنة عُمان.</Note>
+    <Card title="التاريخ الهجري — لكل المساجد" actions={state === 'saving' ? <Badge tone="saffron">جارٍ الحفظ…</Badge> : state === 'saved' ? <Badge tone="teal">محفوظ لكل المساجد</Badge> : state === 'error' ? <Badge tone="rose">لم يُحفظ</Badge> : undefined}>
+      <div className="flex flex-col gap-3" data-testid="hijri-global">
+        <Note>هذا الإعداد <b>واحد لكل المساجد</b>: أي تعديل هنا يصل إلى جميع شاشات المساجد خلال 5 دقائق. يغيّر التاريخ الهجري المعروض فقط، ولا يؤثر على التاريخ الميلادي ولا على المواقيت. يعتمد تقويم أم القرى ثم تعديلك ليوافق إعلان رؤية الهلال في سلطنة عُمان.</Note>
+        {err && <Note tone="error">{err}</Note>}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="rounded-xl border border-line p-3"><div className="text-[12px] text-muted">بدون تعديل ({base.method === 'umalqura' ? 'أم القرى' : 'جدولي'})</div><div className="text-[18px] font-bold text-ink2">{formatHijriAr(base, cfg.display.digits)}</div></div>
-          <div className="rounded-xl border border-teal bg-teal-soft/40 p-3"><div className="text-[12px] text-muted">المعروض على الشاشة</div><div className="text-[18px] font-extrabold text-ink">{formatHijriAr(adj, cfg.display.digits)}</div></div>
+          <div className="rounded-xl border border-line p-3"><div className="text-[12px] text-muted">بدون تعديل ({base.method === 'umalqura' ? 'أم القرى' : 'جدولي'})</div><div className="text-[18px] font-bold text-ink2">{formatHijriAr(base, digits)}</div></div>
+          <div className="rounded-xl border border-teal bg-teal-soft/40 p-3"><div className="text-[12px] text-muted">المعروض على شاشات المساجد</div><div className="text-[18px] font-extrabold text-ink">{formatHijriAr(adj, digits)}</div></div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Btn onClick={() => set((c) => { c.hijri.adjustment = Math.max(-c.hijri.maxAdjustment, c.hijri.adjustment - 1); })} disabled={h.adjustment <= -h.maxAdjustment}>− يوم</Btn>
+          <Btn onClick={() => update((x) => { x.adjustment = Math.max(-x.maxAdjustment, x.adjustment - 1); })} disabled={h.adjustment <= -h.maxAdjustment}>− يوم</Btn>
           <span className="min-w-[90px] text-center text-[20px] font-extrabold text-ink" dir="ltr">{h.adjustment > 0 ? '+' : ''}{toDigits(h.adjustment, 'western')}</span>
-          <Btn onClick={() => set((c) => { c.hijri.adjustment = Math.min(c.hijri.maxAdjustment, c.hijri.adjustment + 1); })} disabled={h.adjustment >= h.maxAdjustment}>+ يوم</Btn>
-          <Btn kind="ghost" onClick={() => set((c) => { c.hijri.adjustment = 0; })}><IconRestore size={16} />إعادة إلى صفر</Btn>
+          <Btn onClick={() => update((x) => { x.adjustment = Math.min(x.maxAdjustment, x.adjustment + 1); })} disabled={h.adjustment >= h.maxAdjustment}>+ يوم</Btn>
+          <Btn kind="ghost" onClick={() => update((x) => { x.adjustment = 0; })}><IconRestore size={16} />إعادة إلى صفر</Btn>
         </div>
         <Grid>
-          <Field label="أقصى مدى للتعديل" hint="الافتراضي ±3 أيام، ويمكن توسيعه."><NumberInput value={h.maxAdjustment} min={3} max={10} suffix="أيام" onCommit={(v) => set((c) => { c.hijri.maxAdjustment = v; c.hijri.adjustment = Math.max(-v, Math.min(v, c.hijri.adjustment)); })} /></Field>
+          <Field label="أقصى مدى للتعديل" hint="الافتراضي ±3 أيام، ويمكن توسيعه."><NumberInput value={h.maxAdjustment} min={3} max={10} suffix="أيام" onCommit={(v) => update((x) => { x.maxAdjustment = v; x.adjustment = Math.max(-v, Math.min(v, x.adjustment)); })} /></Field>
         </Grid>
-        <HijriMonthLength />
-        <Toggle checked={h.changeAtMaghrib} onChange={(v) => set((c) => { c.hijri.changeAtMaghrib = v; })} label="تغيير التاريخ الهجري عند المغرب" hint="يبدأ اليوم الهجري شرعاً بغروب الشمس. عند التفعيل يتقدم التاريخ الهجري المعروض بعد أذان المغرب." />
+        <HijriMonthLength h={h} digits={digits} update={update} />
+        <Toggle checked={h.changeAtMaghrib} onChange={(v) => update((x) => { x.changeAtMaghrib = v; })} label="تغيير التاريخ الهجري عند المغرب" hint="يبدأ اليوم الهجري شرعاً بغروب الشمس. عند التفعيل يتقدم التاريخ الهجري المعروض بعد أذان المغرب." />
       </div>
     </Card>
   );
@@ -347,18 +368,16 @@ function SleepCard() {
 }
 
 /** «عدد أيام الشهر الهجري»: make the current (or next) Hijri month 29 or 30 days, as announced. */
-function HijriMonthLength() {
-  const cfg = useEditCfg();
-  const h = cfg.hijri;
+function HijriMonthLength({ h, digits, update }: { h: HijriSettings; digits: AppConfig['display']['digits']; update: (fn: (x: HijriSettings) => void) => void }) {
   const today = muscatDateKey(now());
   const [which, setWhich] = useState<'cur' | 'next'>('cur');
   const cur = hijriMonthOf(today, h);
   const ref = which === 'cur' ? today : addDays(cur.start, cur.length);
   const mo = hijriMonthOf(ref, h);
-  const name = `${HIJRI_MONTHS_AR[mo.m - 1]} ${toDigits(mo.y, cfg.display.digits)}هـ`;
+  const name = `${HIJRI_MONTHS_AR[mo.m - 1]} ${toDigits(mo.y, digits)}هـ`;
   const fixed = !!h.monthStarts && Object.keys(h.monthStarts).length > 0;
-  const choose = (len: 29 | 30) => void editConfig((c) => { c.hijri.monthStarts = setHijriMonthLength(ref, c.hijri, len); });
-  const fmt = (k: string) => formatHijriAr(hijriFor(k, h), cfg.display.digits);
+  const choose = (len: 29 | 30) => update((x) => { x.monthStarts = setHijriMonthLength(ref, x, len); });
+  const fmt = (k: string) => formatHijriAr(hijriFor(k, h), digits);
   const last = addDays(mo.start, mo.length - 1);
   return (
     <div className="rounded-xl border border-line p-3" data-testid="hijri-month-length">
@@ -374,12 +393,12 @@ function HijriMonthLength() {
         <span className="min-w-[150px] text-[16px] font-extrabold text-ink">{name}</span>
         {([29, 30] as const).map((n) => (
           <button key={n} data-testid={`hijri-len-${n}`} onClick={() => choose(n)}
-            className={`h-10 rounded-xl border px-4 text-[14px] font-bold ${mo.length === n ? 'border-teal bg-teal text-white' : 'border-line bg-white text-ink2 hover:border-teal'}`}>{toDigits(n, cfg.display.digits)} يوماً</button>
+            className={`h-10 rounded-xl border px-4 text-[14px] font-bold ${mo.length === n ? 'border-teal bg-teal text-white' : 'border-line bg-white text-ink2 hover:border-teal'}`}>{toDigits(n, digits)} يوماً</button>
         ))}
-        {fixed && <Btn small kind="ghost" onClick={() => void editConfig((c) => { c.hijri.monthStarts = {}; })}><IconRestore size={14} />إعادة الأشهر إلى التقويم</Btn>}
+        {fixed && <Btn small kind="ghost" onClick={() => update((x) => { x.monthStarts = {}; })}><IconRestore size={14} />إعادة الأشهر إلى التقويم</Btn>}
       </div>
       <p className="m-0 mt-2 text-[12.5px] leading-6 text-ink2">
-        آخر يوم في الشهر: <b>{fmt(last)}</b> ({formatGregorianAr(last, cfg.display.digits)}) — وبعده: <b>{fmt(addDays(last, 1))}</b>
+        آخر يوم في الشهر: <b>{fmt(last)}</b> ({formatGregorianAr(last, digits)}) — وبعده: <b>{fmt(addDays(last, 1))}</b>
       </p>
       {which === 'cur' && <p className="m-0 text-[12.5px] text-ink2">اليوم: <b>{fmt(today)}</b> — غداً: <b>{fmt(addDays(today, 1))}</b></p>}
       <p className="m-0 mt-1 text-[11.5px] text-muted">الشهر الهجري 29 أو 30 يوماً حسب إعلان رؤية الهلال. اختر العدد هنا فيتحدد بداية الشهر الذي يليه تلقائياً، ثم يكمل التقويم بعده.</p>
