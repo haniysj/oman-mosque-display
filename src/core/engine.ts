@@ -134,6 +134,16 @@ export function adhkarForSlot(list: AdhkarItem[], groups: AdhkarGroup[] | undefi
   return out.map((a, i) => ({ ...a, order: i }));
 }
 
+/** Each prayer's adhan, iqamah and the end of its black screen + adhkar (for announcements). */
+export function prayerAnchors(plan: DayPlan, config: AppConfig, adhkar: AdhkarItem[]) {
+  const out = {} as Record<PrayerKey, { adhan: number; iqamah: number; afterAdhkar: number }>;
+  for (const p of PRAYER_KEYS) {
+    const seq = sequenceFor(plan, p, { config, adhkar } as EngineInput);
+    out[p] = { adhan: plan.adhan[p], iqamah: plan.iqamah[p].at, afterAdhkar: seq ? Math.max(seq.adhkarEnd, seq.quietEnd) : plan.iqamah[p].at };
+  }
+  return out;
+}
+
 function sequenceFor(plan: DayPlan, slot: SlotKey, input: EngineInput): Sequence | null {
   const cfg = input.config;
   const isJumuah = slot === 'dhuhr' && plan.isFriday;

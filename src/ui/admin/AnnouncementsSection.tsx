@@ -3,12 +3,18 @@
  * at one or more times a day, for a set length. Each mosque has its own; its supervisor manages them.
  */
 import { useState } from 'react';
-import type { Announcement } from '../../domain/types';
+import type { Announcement, PrayerKey } from '../../domain/types';
+import { PRAYER_KEYS } from '../../domain/types';
 import { WEEKDAYS_AR } from '../../core/time';
 import { editConfig, useEditCfg, useEditReady } from './editTarget';
 import { AnnouncementView } from '../display/AnnouncementOverlay';
 import { Badge, Btn, Card, DateInput, Field, Grid, Note, TextInput, TimeInput, Toggle } from './kit';
 import { IconEye, IconPlus, IconTrash } from '../common/icons';
+
+const ANCHORS: ['beforeAdhan' | 'afterAdhan' | 'beforeIqamah' | 'afterAdhkar', string][] = [
+  ['beforeAdhan', 'قبل الأذان'], ['afterAdhan', 'بعد الأذان'], ['beforeIqamah', 'قبل الإقامة'], ['afterAdhkar', 'بعد الأذكار'],
+];
+const PRAYER_AR: Record<PrayerKey, string> = { fajr: 'الفجر', dhuhr: 'الظهر', asr: 'العصر', maghrib: 'المغرب', isha: 'العشاء' };
 
 const newAnn = (): Announcement => ({ id: `an-${Date.now().toString(36)}`, enabled: true, kind: 'text', title: '', text: '', image: '', times: ['20:00'], days: 'all', fromDate: '', toDate: '', durationMin: 2 });
 
@@ -82,6 +88,40 @@ export function AnnouncementsSection() {
                 </div>
               </Field>
             )}
+            <Field label="متى يظهر الإعلان">
+              <div className="flex flex-wrap gap-1 self-start rounded-xl border border-line p-1">
+                {(['times', 'prayer'] as const).map((m) => (
+                  <button key={m} data-testid={`ann-mode-${m}-${i}`} onClick={() => setA(a.id, (b) => { b.mode = m; if (m === 'prayer') { b.anchor = b.anchor ?? 'afterAdhkar'; b.offsetMin = b.offsetMin ?? 0; b.prayers = b.prayers ?? [...PRAYER_KEYS]; } })}
+                    className={`h-8 rounded-lg px-3 text-[13px] font-bold ${(a.mode ?? 'times') === m ? 'bg-teal text-white' : 'text-ink2'}`}>{m === 'times' ? 'في أوقات محددة' : 'مع الصلوات (قبل/بعد الأذان أو الإقامة أو الأذكار)'}</button>
+                ))}
+              </div>
+            </Field>
+            {a.mode === 'prayer' ? (
+              <div className="flex flex-col gap-3 rounded-xl border border-line bg-paper p-3">
+                <Field label="الموعد">
+                  <div className="flex flex-wrap gap-1.5">
+                    {ANCHORS.map(([k, label]) => (
+                      <button key={k} data-testid={`ann-anchor-${k}-${i}`} onClick={() => setA(a.id, (b) => { b.anchor = k; if (k.startsWith('before') && !(b.offsetMin! > 0)) b.offsetMin = 5; })}
+                        className={`h-9 rounded-lg border px-3 text-[13px] font-bold ${(a.anchor ?? 'afterAdhkar') === k ? 'border-teal bg-teal text-white' : 'border-line bg-white text-ink2'}`}>{label}</button>
+                    ))}
+                  </div>
+                </Field>
+                <Field label={(a.anchor ?? 'afterAdhkar').startsWith('before') ? 'قبل الموعد بـ (دقيقة)' : 'بعد الموعد بـ (دقيقة)'} hint={(a.anchor ?? "afterAdhkar").startsWith("before") ? "مثلاً 5 = يبدأ قبل الموعد بخمس دقائق." : "0 = مباشرة عند الموعد."}>
+                  <input key={`${a.anchor}-${a.offsetMin}`} className="h-11 w-[140px] rounded-xl border border-line px-3 text-center outline-none focus:border-teal" dir="ltr" inputMode="decimal" defaultValue={String(a.offsetMin ?? 0)} data-testid={`ann-off-${i}`}
+                    onBlur={(e) => { const n = Number(e.target.value.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/[٫,]/g, '.')); if (Number.isFinite(n) && n >= 0) setA(a.id, (b) => { b.offsetMin = Math.round(n * 100) / 100; }); else e.target.value = String(a.offsetMin ?? 0); }} />
+                </Field>
+                <Field label="الصلوات">
+                  <div className="flex flex-wrap gap-1.5">
+                    {PRAYER_KEYS.map((p) => {
+                      const on = (a.prayers ?? PRAYER_KEYS).includes(p);
+                      return <button key={p} onClick={() => setA(a.id, (b) => { const cur = b.prayers ?? [...PRAYER_KEYS]; const nx = on ? cur.filter((x) => x !== p) : [...cur, p]; b.prayers = nx.length ? PRAYER_KEYS.filter((x) => nx.includes(x)) : cur; })}
+                        className={`h-8 rounded-lg border px-3 text-[12.5px] font-bold ${on ? 'border-teal bg-teal-soft text-teal' : 'border-line text-ink2'}`}>{PRAYER_AR[p]}</button>;
+                    })}
+                  </div>
+                </Field>
+                <p className="m-0 text-[12px] leading-6 text-muted">«قبل الإقامة» يظهر في وقت انتظار الإقامة ويتوقف قبل العد التنازلي الأخير. لا يظهر الإعلان فوق الأذان أو الشاشة السوداء أو الأذكار، لذا «بعد الأذكار» يبدأ بعد انتهائها.</p>
+              </div>
+            ) : (
             <Field label="أوقات العرض" hint="يمكن إضافة أكثر من وقت في اليوم.">
               <div className="flex flex-wrap items-center gap-2">
                 {a.times.map((t, k) => (
@@ -93,6 +133,7 @@ export function AnnouncementsSection() {
                 <Btn small onClick={() => setA(a.id, (b) => { b.times.push(b.times[b.times.length - 1] ?? '20:00'); })}><IconPlus size={14} />وقت آخر</Btn>
               </div>
             </Field>
+            )}
             <Grid cols={3}>
               <Field label="مدة البقاء (دقيقة)" hint="أي رقم، مثل 0.5 أو 3 أو 10.">
                 <input className="h-11 w-full rounded-xl border border-line px-3 text-center outline-none focus:border-teal" dir="ltr" inputMode="decimal" defaultValue={String(a.durationMin)} data-testid={`ann-dur-${i}`}

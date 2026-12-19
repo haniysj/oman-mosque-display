@@ -266,4 +266,9 @@ export interface Announcement {
   fromDate: string; // YYYY-MM-DD or ''
   toDate: string; // YYYY-MM-DD or ''
   durationMin: number;
+  /** 'times' = at the set clock times; 'prayer' = around the prayers (before/after adhan, before iqamah, after adhkar) */
+  mode?: 'times' | 'prayer';
+  anchor?: 'beforeAdhan' | 'afterAdhan' | 'beforeIqamah' | 'afterAdhkar';
+  offsetMin?: number;
+  prayers?: PrayerKey[];
 }

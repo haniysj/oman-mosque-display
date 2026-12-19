@@ -306,6 +306,12 @@ for (const tab of ['timetable', 'iqamah', 'friday', 'quiet', 'adhkar', 'diagnost
     check: async (p) => ok('announcement: also on phones', (await p.getByTestId('announcement').count()) === 1) });
   await shot(browser, { name: 'announcement-quiet', w: 1920, h: 1080, at: muscat(SAT, '15:35:00'), ua: TV_UA, mutate: ANN({ times: ['15:34'], durationMin: 10 }),
     check: async (p) => ok('announcement: never over the black screen', (await p.getByTestId('announcement').count()) === 0) });
+  await shot(browser, { name: 'announcement-before-iqamah', w: 1920, h: 1080, at: muscat(SAT, '15:25:00'), ua: TV_UA, mutate: ANN({ mode: 'prayer', anchor: 'beforeIqamah', offsetMin: 10, prayers: ['asr'], durationMin: 5 }),
+    check: async (p) => {
+      ok('announcement: 10 min before the Asr iqamah', (await p.getByTestId('announcement').count()) === 1);
+      await p.clock.runFor(5 * 60_000);
+      ok('announcement: gone after its length (before the iqamah countdown)', (await p.getByTestId('announcement').count()) === 0);
+    } });
   const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAJCAIAAAC0SDtlAAAAGklEQVR4nGNgGNTg/wcGBgYGRgYGBgYGBgAAvwAD7wUf5QAAAABJRU5ErkJggg==';
   await shot(browser, { name: 'announcement-image', w: 1920, h: 1080, at: muscat(SAT, '13:30:20'), ua: TV_UA, mutate: ANN({ kind: 'image', image: PNG, title: '' }),
     check: async (p) => ok('announcement: a picture', (await p.locator('[data-testid="announcement"] img.ann-img').count()) === 1) });
@@ -328,6 +334,11 @@ for (const tab of ['timetable', 'iqamah', 'friday', 'quiet', 'adhkar', 'diagnost
   const stored = await page.evaluate(async () => { const d = await new Promise((r) => { const q = indexedDB.open('oman-mosque-display', 1); q.onsuccess = () => r(q.result); }); return new Promise((r) => { const g = d.transaction('kv').objectStore('kv').get('config'); g.onsuccess = () => r(g.result.announcements); }); });
   ok('announcement settings: saved for this mosque (title, text, length 1.5 min, two times)', stored?.length === 1 && stored[0].title === 'درس الفجر' && stored[0].text.includes('الفجر') && stored[0].durationMin === 1.5 && stored[0].times.length === 2, JSON.stringify(stored));
   await page.screenshot({ path: `${OUT}/admin-announcements.png`, fullPage: true });
+  await page.getByTestId('ann-mode-prayer-0').click(); await page.clock.runFor(300);
+  await page.getByTestId('ann-anchor-beforeIqamah-0').click(); await page.clock.runFor(300);
+  const st2 = await page.evaluate(async () => { const d = await new Promise((r) => { const q = indexedDB.open('oman-mosque-display', 1); q.onsuccess = () => r(q.result); }); return new Promise((r) => { const g = d.transaction('kv').objectStore('kv').get('config'); g.onsuccess = () => r(g.result.announcements[0]); }); });
+  ok('announcement settings: «مع الصلوات — قبل الإقامة» saved', st2.mode === 'prayer' && st2.anchor === 'beforeIqamah' && st2.prayers.length === 5, JSON.stringify(st2).slice(0, 200));
+  await page.getByTestId('ann-0').screenshot({ path: `${OUT}/admin-announcements-prayer.png` });
   await page.getByRole('button', { name: 'معاينة' }).click(); await page.clock.runFor(800);
   ok('announcement settings: preview', (await page.getByTestId('announcement').count()) === 1);
   await page.screenshot({ path: `${OUT}/admin-announcement-preview.png` });

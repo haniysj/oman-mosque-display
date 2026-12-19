@@ -27,3 +27,19 @@ describe('announcements', () => {
     expect(activeAnnouncement([a({ times: ['23:58'], durationMin: 5 })], at('2026-12-20', '00:01'))).not.toBeNull();
   });
 });
+
+describe('announcements around the prayers', () => {
+  const anchors = { fajr: { adhan: 0, iqamah: 0, afterAdhkar: 0 }, dhuhr: { adhan: at('2026-12-19', '12:10'), iqamah: at('2026-12-19', '12:30'), afterAdhkar: at('2026-12-19', '12:45') },
+    asr: { adhan: at('2026-12-19', '15:20'), iqamah: at('2026-12-19', '15:40'), afterAdhkar: at('2026-12-19', '15:55') }, maghrib: { adhan: 0, iqamah: 0, afterAdhkar: 0 }, isha: { adhan: 0, iqamah: 0, afterAdhkar: 0 } };
+  const p = (x: Partial<Announcement>) => a({ mode: 'prayer', prayers: ['dhuhr', 'asr'], durationMin: 3, ...x });
+  it('after the adhkar / before the iqamah / before & after the adhan', () => {
+    expect(activeAnnouncement([p({ anchor: 'afterAdhkar', offsetMin: 0 })], at('2026-12-19', '12:46'), anchors)).not.toBeNull();
+    expect(activeAnnouncement([p({ anchor: 'afterAdhkar', offsetMin: 0 })], at('2026-12-19', '12:44'), anchors)).toBeNull();
+    expect(activeAnnouncement([p({ anchor: 'beforeIqamah', offsetMin: 10 })], at('2026-12-19', '15:31'), anchors)).not.toBeNull();
+    expect(activeAnnouncement([p({ anchor: 'beforeAdhan', offsetMin: 5 })], at('2026-12-19', '12:06'), anchors)).not.toBeNull();
+    expect(activeAnnouncement([p({ anchor: 'afterAdhan', offsetMin: 2 })], at('2026-12-19', '15:23'), anchors)).not.toBeNull();
+  });
+  it('only for the chosen prayers', () => {
+    expect(activeAnnouncement([p({ anchor: 'afterAdhkar', prayers: ['asr'] })], at('2026-12-19', '12:46'), anchors)).toBeNull();
+  });
+});

@@ -21,6 +21,7 @@ import { setMosqueAppTitle } from '../../services/mosqueApp';
 import { MosqueLoading } from './MosqueLoading';
 import { AnnouncementView } from './AnnouncementOverlay';
 import { activeAnnouncement } from '../../core/announcements';
+import { prayerAnchors } from '../../core/engine';
 import { now as clockNow } from '../../services/clock';
 
 const PRAYER_NAMES: Record<PrayerKey, string> = { fajr: 'الفجر', dhuhr: 'الظهر', asr: 'العصر', maghrib: 'المغرب', isha: 'العشاء' };
@@ -147,6 +148,7 @@ export function DisplayScreen({ onOpenAdmin, adminOpen }: { onOpenAdmin: () => v
   useEffect(() => { setMosqueAppTitle(cfg.mosque.nameAr); }, [cfg.mosque.nameAr]);
   const sim = simulationInfo();
   const cloudState = useCloud();
+  const adhkarList = useApp((s) => s.adhkar);
   const cloudCode = cloudState.binding?.code ?? null;
   // black screen: fades in on its own (CSS); when it ends, a black layer fades out over the screen
   const prevPhase = useRef(state.phase);
@@ -238,7 +240,7 @@ export function DisplayScreen({ onOpenAdmin, adminOpen }: { onOpenAdmin: () => v
       {picker && <MosquePicker current={cloudCode} onClose={() => setPicker(false)} />}
       {fadeOut && <div className="quiet-fadeout" aria-hidden />}
       {/* announcements: only on the normal screen (never over an adhan, iqamah, black screen or adhkar) */}
-      {state.phase === 'normal' && (() => { const ann = activeAnnouncement(cfg.announcements, clockNow()); return ann ? <AnnouncementView key={ann.key} a={ann.a} /> : null; })()}
+      {state.phase === 'normal' && (() => { const ann = activeAnnouncement(cfg.announcements, clockNow(), state.plan ? prayerAnchors(state.plan, cfg, adhkarList) : null); return ann ? <AnnouncementView key={ann.key} a={ann.a} /> : null; })()}
     </div>
   );
 }
