@@ -338,9 +338,12 @@ for (const tab of ['timetable', 'iqamah', 'friday', 'quiet', 'adhkar', 'diagnost
   ok('announcement settings: saved for this mosque (title, text, length 1.5 min, two times)', stored?.length === 1 && stored[0].title === 'درس الفجر' && stored[0].text.includes('الفجر') && stored[0].durationMin === 1.5 && stored[0].times.length === 2, JSON.stringify(stored));
   await page.screenshot({ path: `${OUT}/admin-announcements.png`, fullPage: true });
   await page.getByTestId('ann-mode-prayer-0').click(); await page.clock.runFor(300);
-  await page.getByTestId('ann-anchor-beforeIqamah-0').click(); await page.clock.runFor(300);
+  await page.getByTestId('ann-anchor-beforeIqamah-0-0').click(); await page.clock.runFor(300);
+  await page.getByTestId('ann-addslot-0').locator('button').click(); await page.clock.runFor(300);
+  await page.getByTestId('ann-anchor-afterAdhkar-0-1').click(); await page.clock.runFor(300);
+  await page.getByTestId('ann-sdur-0-1').fill('4'); await page.getByTestId('ann-off-0-1').click(); await page.clock.runFor(300);
   const st2 = await page.evaluate(async () => { const d = await new Promise((r) => { const q = indexedDB.open('oman-mosque-display', 1); q.onsuccess = () => r(q.result); }); return new Promise((r) => { const g = d.transaction('kv').objectStore('kv').get('config'); g.onsuccess = () => r(g.result.announcements[0]); }); });
-  ok('announcement settings: «مع الصلوات — قبل الإقامة» saved', st2.mode === 'prayer' && st2.anchor === 'beforeIqamah' && st2.prayers.length === 5, JSON.stringify(st2).slice(0, 200));
+  ok('announcement settings: two moments (before the iqamah + after the adhkar 4 min) saved', st2.mode === 'prayer' && st2.slots?.length === 2 && st2.slots[0].anchor === 'beforeIqamah' && st2.slots[0].offsetMin === 5 && st2.slots[1].anchor === 'afterAdhkar' && st2.slots[1].durationMin === 4 && st2.prayers.length === 5, JSON.stringify(st2).slice(0, 200));
   await page.getByTestId('ann-0').screenshot({ path: `${OUT}/admin-announcements-prayer.png` });
   await page.getByRole('button', { name: 'معاينة' }).click(); await page.clock.runFor(800);
   ok('announcement settings: preview', (await page.getByTestId('announcement').count()) === 1);

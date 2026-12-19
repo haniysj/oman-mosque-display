@@ -250,6 +250,9 @@ export interface LogEntry {
   message: string;
 }
 
+export type AnnAnchor = 'beforeAdhan' | 'afterAdhan' | 'beforeIqamah' | 'afterAdhkar';
+export interface AnnSlot { anchor: AnnAnchor; offsetMin: number; durationMin: number }
+
 /** An announcement shown nearly full screen at set times, for a set length (per mosque). */
 export interface Announcement {
   id: string;
@@ -268,7 +271,9 @@ export interface Announcement {
   durationMin: number;
   /** 'times' = at the set clock times; 'prayer' = around the prayers (before/after adhan, before iqamah, after adhkar) */
   mode?: 'times' | 'prayer';
-  anchor?: 'beforeAdhan' | 'afterAdhan' | 'beforeIqamah' | 'afterAdhkar';
+  anchor?: AnnAnchor;
   offsetMin?: number;
+  /** several moments around each prayer, each with its own length (replaces anchor/offsetMin/durationMin) */
+  slots?: AnnSlot[];
   prayers?: PrayerKey[];
 }

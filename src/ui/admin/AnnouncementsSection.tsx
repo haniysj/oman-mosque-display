@@ -3,7 +3,8 @@
  * at one or more times a day, for a set length. Each mosque has its own; its supervisor manages them.
  */
 import { useState } from 'react';
-import type { Announcement, PrayerKey } from '../../domain/types';
+import type { Announcement, AnnSlot, PrayerKey } from '../../domain/types';
+import { slotsOf } from '../../core/announcements';
 import { PRAYER_KEYS } from '../../domain/types';
 import { WEEKDAYS_AR } from '../../core/time';
 import { editConfig, useEditCfg, useEditReady } from './editTarget';
@@ -40,6 +41,7 @@ export function AnnouncementsSection() {
   if (!ready) return null;
   const list = cfg.announcements ?? [];
   const setList = (fn: (l: Announcement[]) => Announcement[]) => editConfig((c) => { c.announcements = fn([...(c.announcements ?? [])]); });
+  const setSlots = (a0: Announcement, fn: (ss: AnnSlot[]) => void) => setA(a0.id, (b) => { const ss = slotsOf(b).map((x) => ({ ...x })); fn(ss); b.slots = ss; });
   const setA = (id: string, fn: (a: Announcement) => void) => setList((l) => l.map((a) => { if (a.id !== id) return a; const b = { ...a, times: [...a.times], days: Array.isArray(a.days) ? [...a.days] : a.days }; fn(b); return b; }));
 
   return (
@@ -91,24 +93,32 @@ export function AnnouncementsSection() {
             <Field label="متى يظهر الإعلان">
               <div className="flex flex-wrap gap-1 self-start rounded-xl border border-line p-1">
                 {(['times', 'prayer'] as const).map((m) => (
-                  <button key={m} data-testid={`ann-mode-${m}-${i}`} onClick={() => setA(a.id, (b) => { b.mode = m; if (m === 'prayer') { b.anchor = b.anchor ?? 'afterAdhkar'; b.offsetMin = b.offsetMin ?? 0; b.prayers = b.prayers ?? [...PRAYER_KEYS]; } })}
+                  <button key={m} data-testid={`ann-mode-${m}-${i}`} onClick={() => setA(a.id, (b) => { b.mode = m; if (m === 'prayer') { b.slots = slotsOf(b); b.prayers = b.prayers ?? [...PRAYER_KEYS]; } })}
                     className={`h-8 rounded-lg px-3 text-[13px] font-bold ${(a.mode ?? 'times') === m ? 'bg-teal text-white' : 'text-ink2'}`}>{m === 'times' ? 'في أوقات محددة' : 'مع الصلوات (قبل/بعد الأذان أو الإقامة أو الأذكار)'}</button>
                 ))}
               </div>
             </Field>
             {a.mode === 'prayer' ? (
               <div className="flex flex-col gap-3 rounded-xl border border-line bg-paper p-3">
-                <Field label="الموعد">
-                  <div className="flex flex-wrap gap-1.5">
-                    {ANCHORS.map(([k, label]) => (
-                      <button key={k} data-testid={`ann-anchor-${k}-${i}`} onClick={() => setA(a.id, (b) => { b.anchor = k; if (k.startsWith('before') && !(b.offsetMin! > 0)) b.offsetMin = 5; })}
-                        className={`h-9 rounded-lg border px-3 text-[13px] font-bold ${(a.anchor ?? 'afterAdhkar') === k ? 'border-teal bg-teal text-white' : 'border-line bg-white text-ink2'}`}>{label}</button>
+                <Field label="مواعيد العرض" hint="يمكن إضافة أكثر من موعد، ولكل موعد مدته.">
+                  <div className="flex flex-col gap-2">
+                    {slotsOf(a).map((sl, k) => (
+                      <div key={k} className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white p-2" data-testid={`ann-slot-${i}-${k}`}>
+                        <div className="flex flex-wrap gap-1">
+                          {ANCHORS.map(([an, label]) => (
+                            <button key={an} data-testid={`ann-anchor-${an}-${i}-${k}`} onClick={() => setSlots(a, (ss) => { ss[k] = { ...ss[k], anchor: an, offsetMin: an.startsWith('before') && !(ss[k].offsetMin > 0) ? 5 : ss[k].offsetMin }; })}
+                              className={`h-8 rounded-lg border px-2.5 text-[12.5px] font-bold ${sl.anchor === an ? 'border-teal bg-teal text-white' : 'border-line bg-white text-ink2'}`}>{label}</button>
+                          ))}
+                        </div>
+                        <label className="inline-flex items-center gap-1 text-[12.5px] text-ink2">{sl.anchor.startsWith('before') ? 'قبله بـ' : 'بعده بـ'}
+                          <NumIn key={`o-${sl.anchor}-${sl.offsetMin}`} value={sl.offsetMin} min={0} testId={`ann-off-${i}-${k}`} onCommit={(v) => setSlots(a, (ss) => { ss[k] = { ...ss[k], offsetMin: v }; })} />د</label>
+                        <label className="inline-flex items-center gap-1 text-[12.5px] text-ink2">لمدة
+                          <NumIn key={`d-${sl.durationMin}`} value={sl.durationMin} min={0.1} testId={`ann-sdur-${i}-${k}`} onCommit={(v) => setSlots(a, (ss) => { ss[k] = { ...ss[k], durationMin: v }; })} />د</label>
+                        {slotsOf(a).length > 1 && <button aria-label="حذف الموعد" onClick={() => setSlots(a, (ss) => { ss.splice(k, 1); })} className="mr-auto h-8 w-8 rounded-lg text-rose hover:bg-[#FDECEA]">×</button>}
+                      </div>
                     ))}
+                    <div data-testid={`ann-addslot-${i}`}><Btn small onClick={() => setSlots(a, (ss) => { ss.push({ anchor: 'beforeIqamah', offsetMin: 5, durationMin: 2 }); })}><IconPlus size={14} />موعد آخر</Btn></div>
                   </div>
-                </Field>
-                <Field label={(a.anchor ?? 'afterAdhkar').startsWith('before') ? 'قبل الموعد بـ (دقيقة)' : 'بعد الموعد بـ (دقيقة)'} hint={(a.anchor ?? "afterAdhkar").startsWith("before") ? "مثلاً 5 = يبدأ قبل الموعد بخمس دقائق." : "0 = مباشرة عند الموعد."}>
-                  <input key={`${a.anchor}-${a.offsetMin}`} className="h-11 w-[140px] rounded-xl border border-line px-3 text-center outline-none focus:border-teal" dir="ltr" inputMode="decimal" defaultValue={String(a.offsetMin ?? 0)} data-testid={`ann-off-${i}`}
-                    onBlur={(e) => { const n = Number(e.target.value.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/[٫,]/g, '.')); if (Number.isFinite(n) && n >= 0) setA(a.id, (b) => { b.offsetMin = Math.round(n * 100) / 100; }); else e.target.value = String(a.offsetMin ?? 0); }} />
                 </Field>
                 <Field label="الصلوات">
                   <div className="flex flex-wrap gap-1.5">
@@ -135,10 +145,12 @@ export function AnnouncementsSection() {
             </Field>
             )}
             <Grid cols={3}>
+{a.mode !== 'prayer' && (
               <Field label="مدة البقاء (دقيقة)" hint="أي رقم، مثل 0.5 أو 3 أو 10.">
                 <input className="h-11 w-full rounded-xl border border-line px-3 text-center outline-none focus:border-teal" dir="ltr" inputMode="decimal" defaultValue={String(a.durationMin)} data-testid={`ann-dur-${i}`}
                   onBlur={(e) => { const n = Number(e.target.value.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/[٫,]/g, '.')); if (Number.isFinite(n) && n > 0) setA(a.id, (b) => { b.durationMin = Math.round(n * 100) / 100; }); else e.target.value = String(a.durationMin); }} />
               </Field>
+              )}
               <Field label="من تاريخ (اختياري)"><div className="flex gap-1"><DateInput value={a.fromDate} onCommit={(v) => setA(a.id, (b) => { b.fromDate = v; })} />{a.fromDate && <button className="px-2 text-muted" onClick={() => setA(a.id, (b) => { b.fromDate = ''; })}>×</button>}</div></Field>
               <Field label="إلى تاريخ (اختياري)"><div className="flex gap-1"><DateInput value={a.toDate} onCommit={(v) => setA(a.id, (b) => { b.toDate = v; })} />{a.toDate && <button className="px-2 text-muted" onClick={() => setA(a.id, (b) => { b.toDate = ''; })}>×</button>}</div></Field>
             </Grid>
@@ -156,5 +168,13 @@ export function AnnouncementsSection() {
         </Card>
       ))}
     </div>
+  );
+}
+
+/** A small number field: any number (Arabic digits, decimals), saved when leaving the field. */
+function NumIn({ value, min, onCommit, testId }: { value: number; min: number; onCommit: (v: number) => void; testId?: string }) {
+  return (
+    <input className="h-9 w-[70px] rounded-lg border border-line px-2 text-center outline-none focus:border-teal" dir="ltr" inputMode="decimal" defaultValue={String(value)} data-testid={testId}
+      onBlur={(e) => { const n = Number(e.target.value.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/[٫,]/g, '.')); if (Number.isFinite(n) && n >= min) onCommit(Math.round(n * 100) / 100); else e.target.value = String(value); }} />
   );
 }
