@@ -615,3 +615,47 @@ html, body { forced-color-adjust: none; }
   .ann-title { font-size: 7.5vmin; } .ann-text { font-size: 5.4vmin; } .ann-label { font-size: 3.4vmin; }
 }
 @media (prefers-reduced-motion: reduce) { .ann-overlay { -webkit-animation: none; animation: none; } }
+
+/* ---------- control panel: side menu (wide: panel; phones/tablets: collapsible rail, swipe to open) ---------- */
+.snav { --snav-bg: linear-gradient(168deg, #1F7A6D 0%, #14555A 52%, #102A43 100%); --snav-accent: #F2B457;
+  position: sticky; top: 84px; display: flex; flex-direction: column; gap: 3px; width: 236px; flex: none; align-self: flex-start;
+  max-height: calc(100vh - 100px); overflow-y: auto; scrollbar-width: none;
+  background: var(--snav-bg); border-radius: 18px; padding: 10px 8px; box-shadow: 0 10px 28px rgba(8, 30, 40, .18); }
+.snav::-webkit-scrollbar { display: none; }
+.snav-group { padding: 8px 10px 3px; font-size: 11px; font-weight: 800; color: rgba(255, 255, 255, .58); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.snav-item { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 10px; background: none;
+  color: rgba(255, 255, 255, .86); font: inherit; font-weight: 700; font-size: 13.5px; text-align: right; white-space: nowrap; cursor: pointer; transition: background .2s, color .2s, transform .2s; }
+.snav-item svg { flex: 0 0 19px; }
+.snav-item:hover { background: rgba(255, 255, 255, .1); color: #fff; }
+.snav-item:active { transform: scale(.97); }
+.snav-item[aria-current="page"] { background: #fff; color: #14555A; box-shadow: 0 4px 14px rgba(0, 0, 0, .18); }
+.snav-item[aria-current="page"] svg { color: #1F7A6D; }
+.snav-item[aria-current="page"]::before { content: ""; position: absolute; right: -8px; top: 8px; bottom: 8px; width: 3px; border-radius: 4px 0 0 4px; background: var(--snav-accent); }
+.snav-dot { margin-inline-start: auto; width: 8px; height: 8px; border-radius: 99px; flex: none; }
+.snav-dot.warn { background: #F2B457; } .snav-dot.error { background: #F0786B; }
+.snav-top, .snav-scrim { display: none; }
+
+@media (max-width: 1023px) {
+  .admin-root { padding-right: 52px; overscroll-behavior-x: none; }
+  .snav { position: fixed; top: 0; right: 0; bottom: 0; z-index: 80; width: 52px; max-height: none; border-radius: 20px 0 0 20px;
+    padding: calc(8px + env(safe-area-inset-top)) 6px calc(12px + env(safe-area-inset-bottom)); overflow-x: hidden;
+    box-shadow: -2px 0 14px rgba(8, 30, 40, .18); transition: width .46s cubic-bezier(.22, 1, .36, 1), box-shadow .35s ease, border-radius .35s ease; will-change: width; }
+  .snav.open { width: min(250px, 72vw); border-radius: 26px 0 0 26px; box-shadow: -10px 0 44px rgba(4, 18, 28, .42); }
+  .snav.dragging { transition: none; }
+  .snav-top { display: flex; align-items: center; gap: 11px; flex: none; width: 100%; height: 38px; margin: 0 0 6px; padding: 0 10px; border: 0; border-radius: 12px;
+    background: rgba(255, 255, 255, .12); color: #fff; font: inherit; font-weight: 800; font-size: 13px; cursor: pointer; white-space: nowrap; }
+  .snav-top svg { flex: 0 0 19px; transition: transform .46s cubic-bezier(.22, 1, .36, 1); }
+  .snav.open .snav-top svg { transform: rotate(180deg); }
+  .snav-item { padding: 8px 10px; }
+  .snav-item[aria-current="page"]::before { right: -6px; }
+  .snav-item > span, .snav-top span, .snav-group { opacity: 0; transform: translateX(10px); transition: opacity .2s ease, transform .3s ease; }
+  .snav-group { height: 0; padding-top: 6px; padding-bottom: 0; }
+  .snav.open .snav-item > span, .snav.open .snav-top span, .snav.open .snav-group { opacity: 1; transform: none;
+    transition: opacity .34s ease calc(var(--i, 0) * 22ms + 60ms), transform .44s cubic-bezier(.22, 1, .36, 1) calc(var(--i, 0) * 22ms + 60ms); }
+  .snav.open .snav-group { height: auto; padding: 8px 10px 3px; }
+  .snav-dot { position: absolute; top: 5px; left: 7px; box-shadow: 0 0 0 2px #14555A; }
+  .snav.open .snav-dot { position: static; }
+  .snav-scrim { display: block; position: fixed; inset: 0; z-index: 79; background: rgba(4, 18, 28, .42); opacity: 0; pointer-events: none; transition: opacity .4s ease; }
+  .snav-scrim.on { opacity: 1; pointer-events: auto; }
+  .snav-scrim.dragging { transition: none; }
+}

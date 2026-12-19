@@ -327,7 +327,7 @@ ok('stored timetables list wilayat + mosques', wtText.includes('مسقط') && wt
   const before = await hijriText();
   await p.bringToFront();
   await p.getByRole('button', { name: 'التاريخ الهجري' }).first().click(); await p.clock.runFor(1500); await p.waitForTimeout(800);
-  const side = await p.locator('aside nav').textContent();
+  const side = await p.getByTestId('side-nav').textContent();
   ok('hijri: a general setting (not inside a mosque profile)', (await p.getByTestId('hijri-global').count()) === 1 && (await p.getByTestId('profile-bar').count()) === 0 && side.indexOf('التاريخ الهجري') < side.indexOf('ملف المسجد'));
   await p.getByRole('button', { name: '+ يوم' }).click(); await p.clock.runFor(1500); await p.waitForTimeout(1500);
   ok('hijri: saved once for the whole platform', db.hijri?.value?.adjustment === 1 && db.hijri.version >= 1, JSON.stringify(db.hijri));
@@ -347,7 +347,7 @@ ok('stored timetables list wilayat + mosques', wtText.includes('مسقط') && wt
   const picker = p.locator('section[aria-label="اختيار ملف المسجد"]');
   const pickText = await picker.textContent();
   ok('profile: per-mosque page asks to enter a mosque profile first', pickText.includes('مسجد النور الكبير') && pickText.includes('هذه الشاشة') && (await p.getByTestId('profile-bar').count()) === 0 && (await p.getByText('العصر', { exact: true }).count()) === 0, pickText.slice(0, 160));
-  const side = await p.locator('aside nav').textContent();
+  const side = await p.getByTestId('side-nav').textContent();
   ok('profile: sidebar separates «إعدادات عامة» and «ملف المسجد»', side.includes('إعدادات عامة') && side.includes('ملف المسجد'), side);
   await p.screenshot({ path: `${OUT}/profile-picker.png` });
   const muscatBefore = JSON.stringify(db.mosques.get('sq-muscat').config.iqamah);
@@ -422,10 +422,10 @@ ok('laptop: still no JS errors', errs.length === 0, errs.join('|'));
   ok('mosque supervisor: wrong password refused', (await q.getByText('كلمة المرور غير صحيحة').count()) === 1);
   // typing the right password signs in by itself (no «دخول» press)
   await q.getByPlaceholder('كلمة المرور', { exact: true }).fill('noor55'); await q.waitForTimeout(2500);
-  ok('sign-in: automatic after typing the password', (await q.getByPlaceholder('كلمة المرور', { exact: true }).count()) === 0 && (await q.locator('aside nav').count()) === 1);
-  const navText = await q.locator('aside nav').textContent();
+  ok('sign-in: automatic after typing the password', (await q.getByPlaceholder('كلمة المرور', { exact: true }).count()) === 0 && (await q.getByTestId('side-nav').count()) === 1);
+  const navText = await q.getByTestId('side-nav').textContent();
   ok('mosque supervisor: only this mosque\'s pages (timetable, iqamah, display… — no mosques / passwords)', navText.includes('جدول المواقيت') && navText.includes('الإقامة') && navText.includes('العرض') && !navText.includes('المساجد والمزامنة') && !navText.includes('كلمات المرور'), navText);
-  const qside = await q.locator('aside nav').textContent();
+  const qside = await q.getByTestId('side-nav').textContent();
   ok('mosque supervisor: only the Hijri page of his mosque (not the platform one)', qside.includes('التاريخ الهجري للمسجد') && !qside.replace('التاريخ الهجري للمسجد', '').includes('التاريخ الهجري'));
   {
     const globalBefore = JSON.stringify(db.hijri);

@@ -242,6 +242,56 @@ for (const tab of ['timetable', 'iqamah', 'friday', 'quiet', 'adhkar', 'diagnost
   }
 }
 
+// Side menu on a phone: thin rail; opens by its arrow or a right→left swipe; closes by a swipe, tapping outside, or choosing a page
+{
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block', isMobile: true, hasTouch: true });
+  const page = await ctx.newPage(); const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+  await page.clock.install({ time: muscat(SAT, '15:20:00') });
+  await seed(page);
+  await page.evaluate(() => sessionStorage.setItem('omd-admin-tab', 'iqamah'));
+  await adminLogin(ctx);
+  await page.goto(BASE + SCREEN + '#/admin'); await page.reload(); await page.clock.runFor(800);
+  await adminLogin(ctx, page); await page.clock.runFor(800); await enterLocal(page);
+  const nav = page.getByTestId('side-nav');
+  const width = () => nav.evaluate((e) => Math.round(e.getBoundingClientRect().width));
+  ok('side menu (phone): a thin rail on the right', (await width()) <= 56 && (await nav.evaluate((e) => Math.round(e.getBoundingClientRect().right))) === 390);
+  await page.getByTestId('side-nav-toggle').click(); await page.clock.runFor(700); await page.waitForTimeout(600);
+  ok('side menu (phone): the arrow opens it', (await width()) > 200);
+  await page.screenshot({ path: `${OUT}/admin-sidenav-open-390.png` });
+  await page.getByTestId('nav-announcements').click(); await page.clock.runFor(700); await page.waitForTimeout(600);
+  ok('side menu (phone): choosing a page opens it and closes the menu', (await width()) <= 56 && (await page.getByTestId('nav-announcements').getAttribute('aria-current')) === 'page');
+  const swipe = async (x0, x1) => page.evaluate(([a, b]) => {
+    const el = document.querySelector('main') || document.body;
+    const t = (x) => new Touch({ identifier: 1, target: el, clientX: x, clientY: 400 });
+    el.dispatchEvent(new TouchEvent('touchstart', { touches: [t(a)], changedTouches: [t(a)], bubbles: true }));
+    for (let i = 1; i <= 8; i++) el.dispatchEvent(new TouchEvent('touchmove', { touches: [t(a + (b - a) * i / 8)], changedTouches: [t(a + (b - a) * i / 8)], bubbles: true }));
+    el.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: [t(b)], bubbles: true }));
+  }, [x0, x1]);
+  await swipe(300, 80); await page.clock.runFor(700); await page.waitForTimeout(600);
+  ok('side menu (phone): swiping right→left opens it', (await width()) > 200);
+  await swipe(80, 330); await page.clock.runFor(700); await page.waitForTimeout(600);
+  ok('side menu (phone): swiping left→right closes it', (await width()) <= 56);
+  await page.getByTestId('side-nav-toggle').click(); await page.clock.runFor(700); await page.waitForTimeout(600);
+  await page.mouse.click(40, 400); await page.clock.runFor(700); await page.waitForTimeout(600);
+  ok('side menu (phone): tapping outside closes it', (await width()) <= 56, String(await width()));
+  ok('side menu (phone): no errors', !errs.length, errs.join('|'));
+  await ctx.close();
+}
+{
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  await page.clock.install({ time: muscat(SAT, '15:20:00') });
+  await seed(page);
+  await page.evaluate(() => sessionStorage.setItem('omd-admin-tab', 'iqamah'));
+  await adminLogin(ctx);
+  await page.goto(BASE + SCREEN + '#/admin'); await page.reload(); await page.clock.runFor(800);
+  await adminLogin(ctx, page); await page.clock.runFor(800); await enterLocal(page);
+  const r = await page.getByTestId('side-nav').evaluate((e) => e.getBoundingClientRect().width);
+  ok('side menu (wide screen): a full panel with names', r > 200 && (await page.getByTestId('nav-iqamah').innerText()).includes('الإقامة'));
+  await page.screenshot({ path: `${OUT}/admin-sidenav-1280.png` });
+  await ctx.close();
+}
+
 // Per-dhikr display length: any number, typed in the list
 {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' });

@@ -19,6 +19,7 @@ import { AnnouncementsSection } from './AnnouncementsSection';
 import { FridaySection, HijriSection, IqamahSection, MosqueHijriSection, QuietSection } from './PrayerSections';
 import { AdhkarSection, BackupSection, DiagnosticsSection, DisplaySection } from './OtherSections';
 import { CloudSection } from './CloudSection';
+import { SideNav } from './SideNav';
 import { adminInit, adminLogin, adminLoginOffline, adminStatus, hasOfflineVerifier, useCloud } from '../../services/cloud';
 
 const TABS = [
@@ -229,29 +230,13 @@ function AdminPanel({ onClose }: { onClose: () => void }) {
             <Btn kind="primary" onClick={onClose}><IconClose size={16} /><span className="hidden sm:inline">العودة للشاشة</span></Btn>
           </div>
         </div>
-        <nav className="mx-auto flex max-w-6xl gap-1.5 overflow-x-auto px-4 pb-2 lg:hidden" aria-label="الأقسام">
-          {tabs.map((t) => (
-            <button key={t.id} onClick={() => setTab(t.id)} className={`h-9 flex-none rounded-full border px-3.5 text-[13px] font-bold ${tab === t.id ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink2'}`}>{t.label}</button>
-          ))}
-        </nav>
       </header>
 
       <div className="mx-auto flex max-w-6xl gap-5 px-4 py-4">
-        <aside className="no-print hidden w-56 flex-none lg:block">
-          <nav className="sticky top-[84px] flex flex-col gap-1" aria-label="الأقسام">
-            {tabs.map((t, i) => (
-              <div key={t.id} className="contents">
-              {(i === 0 || PER_MOSQUE.includes(t.id) !== PER_MOSQUE.includes(tabs[i - 1].id)) && (
-                <div className={`px-3 pb-1 text-[11.5px] font-extrabold text-muted ${i ? 'mt-3' : ''}`}>{PER_MOSQUE.includes(t.id) ? (profileName ? `ملف المسجد: ${profileName}` : 'ملف المسجد — لكل مسجد على حدة') : 'إعدادات عامة'}</div>
-              )}
-              <button data-testid={`nav-${t.id}`} onClick={() => setTab(t.id)} className={`flex h-11 items-center justify-between rounded-xl px-3 text-right text-[14px] font-bold ${tab === t.id ? 'bg-ink text-white' : 'text-ink2 hover:bg-white'}`}>
-                {t.label}
-                {warnings.some((w) => w.tab === t.id) && <span className={`h-2 w-2 rounded-full ${warnings.some((w) => w.tab === t.id && w.tone === 'error') ? 'bg-rose' : 'bg-saffron'}`} />}
-              </button>
-              </div>
-            ))}
-          </nav>
-        </aside>
+        <SideNav current={tab} onPick={(id) => setTab(id as TabId)}
+          items={tabs.map((t) => ({ id: t.id, label: t.label,
+            group: PER_MOSQUE.includes(t.id) ? (profileName ? `ملف المسجد: ${profileName}` : 'ملف المسجد') : 'إعدادات عامة',
+            dot: warnings.some((w) => w.tab === t.id && w.tone === 'error') ? 'error' as const : warnings.some((w) => w.tab === t.id) ? 'warn' as const : undefined }))} />
         <main className="min-w-0 flex-1">
 
           {(warnings.length > 0 || clockWarn || pwa.updateWaiting) && (
