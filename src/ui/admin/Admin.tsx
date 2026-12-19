@@ -244,7 +244,7 @@ function AdminPanel({ onClose }: { onClose: () => void }) {
               {(i === 0 || PER_MOSQUE.includes(t.id) !== PER_MOSQUE.includes(tabs[i - 1].id)) && (
                 <div className={`px-3 pb-1 text-[11.5px] font-extrabold text-muted ${i ? 'mt-3' : ''}`}>{PER_MOSQUE.includes(t.id) ? (profileName ? `ملف المسجد: ${profileName}` : 'ملف المسجد — لكل مسجد على حدة') : 'إعدادات عامة'}</div>
               )}
-              <button onClick={() => setTab(t.id)} className={`flex h-11 items-center justify-between rounded-xl px-3 text-right text-[14px] font-bold ${tab === t.id ? 'bg-ink text-white' : 'text-ink2 hover:bg-white'}`}>
+              <button data-testid={`nav-${t.id}`} onClick={() => setTab(t.id)} className={`flex h-11 items-center justify-between rounded-xl px-3 text-right text-[14px] font-bold ${tab === t.id ? 'bg-ink text-white' : 'text-ink2 hover:bg-white'}`}>
                 {t.label}
                 {warnings.some((w) => w.tab === t.id) && <span className={`h-2 w-2 rounded-full ${warnings.some((w) => w.tab === t.id && w.tone === 'error') ? 'bg-rose' : 'bg-saffron'}`} />}
               </button>
@@ -267,7 +267,7 @@ function AdminPanel({ onClose }: { onClose: () => void }) {
           {PER_MOSQUE.includes(tab) && <MosqueTargetBar />}
           {(!PER_MOSQUE.includes(tab) || profileOpen) && content[tab]}
           <footer className="no-print mt-8 border-t border-line pt-3 text-center text-[12px] text-muted" dir="ltr">
-            Prepared by: Hani Al Ghatrifi · v{typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : ''}
+            v{typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : ''}
           </footer>
         </main>
       </div>

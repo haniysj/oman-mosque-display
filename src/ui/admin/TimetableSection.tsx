@@ -23,11 +23,12 @@ import { now } from '../../services/clock';
 import { Badge, Btn, Card, download, Field, Grid, isSpreadsheet, Note, readFileText, readSpreadsheetAsCsv, Select, TimeInput, useConfirm } from './kit';
 import { ImageImportButton } from './ImageImport';
 import { IconCheck, IconEdit, IconFileCsv, IconFileJson, IconLock, IconPlus, IconPrint, IconTrash, IconUpload, IconWifiOff } from '../common/icons';
+import { dmy, dmyAt } from './dates';
 
 const T_AR: Record<TimeKey, string> = { fajr: 'الفجر', sunrise: 'الشروق', dhuhr: 'الظهر', asr: 'العصر', maghrib: 'المغرب', isha: 'العشاء' };
 export const SOURCE_AR: Record<DataSourceKind, string> = { official: 'رسمي (وزارة الأوقاف)', admin: 'إدخال المشرف', calibrated: 'محسوب ومعاير على جدول الوزارة', calculated: 'محسوب — غير رسمي', demo: 'DEMO — تجريبي' };
 export const sourceTone = (s: DataSourceKind) => (s === 'official' ? 'teal' : s === 'admin' || s === 'calibrated' ? 'ink' : s === 'calculated' ? 'saffron' : 'rose') as 'teal' | 'ink' | 'saffron' | 'rose';
-const fmtDate = (iso: string) => { if (!iso) return '—'; try { return new Date(iso).toLocaleDateString('ar-OM-u-nu-latn', { timeZone: 'Asia/Muscat', dateStyle: 'medium' }); } catch { return iso; } };
+const fmtDate = (iso: string) => dmyAt(iso);
 const pct = (s: CalibrationStats) => Math.round((s.exact / Math.max(1, s.total)) * 1000) / 10;
 const inputCls = 'h-11 w-full rounded-xl border border-line bg-white px-3 text-[15px] text-ink outline-none focus:border-teal focus:ring-2 focus:ring-teal-soft';
 
@@ -229,7 +230,7 @@ function WilayatEditor({ target, onBack }: { target: Target; onBack: () => void 
           <StepCalibrate name={name} gov={gov} wil={wil} cfg={cfg} schedule={schedule} profile={profile} officialDays={officialDays} disabled={!canSave || busy} local={local}
             onApply={(next, p, what) => persist(next, p, what)} />
           {schedule && <Viewer schedule={schedule} today={today} title={local ? label : `ولاية ${name}`} disabled={!canSave || busy}
-            onSaveDay={(rec) => persist(editDay(schedule, rec, new Date().toISOString()), profile, `تعديل مواقيت ${rec.date}`)} />}
+            onSaveDay={(rec) => persist(editDay(schedule, rec, new Date().toISOString()), profile, `تعديل مواقيت ${dmy(rec.date)}`)} />}
         </>
       )}
     </div>
@@ -324,7 +325,7 @@ function StepImport({ name, label, wil, schedule, disabled, onApply }: {
             </div>
           )}
           {r.stats.months.length > 0 && <MonthStrip months={r.stats.months} />}
-          {r.warnings.length > 0 && <Note tone="warn"><ul className="m-0 list-disc pr-5">{r.warnings.slice(0, 8).map((e, i) => <li key={i}>{e.date ? `${e.date}: ` : ''}{e.message}</li>)}</ul></Note>}
+          {r.warnings.length > 0 && <Note tone="warn"><ul className="m-0 list-disc pr-5">{r.warnings.slice(0, 8).map((e, i) => <li key={i}>{e.date ? `${dmy(e.date)}: ` : ''}{e.message}</li>)}</ul></Note>}
           {!r.errors.length && (
             <div className="flex flex-wrap gap-2">
               <Btn kind="teal" disabled={disabled} onClick={apply}><IconUpload size={16} />إضافة إلى جدول {name}</Btn>
@@ -679,7 +680,7 @@ export function Viewer({ schedule, today, title, disabled, onSaveDay, heading = 
       {editing && (
         <div className="fixed inset-0 z-[70] grid place-items-center bg-ink/50 p-4" role="dialog" aria-modal aria-label="تعديل مواقيت يوم">
           <div className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl">
-            <h3 className="m-0 mb-3 text-[17px] font-extrabold text-ink">تعديل مواقيت <bdi dir="ltr">{editing.date}</bdi> — {WEEKDAYS_AR[weekdayOf(editing.date)]}</h3>
+            <h3 className="m-0 mb-3 text-[17px] font-extrabold text-ink">تعديل مواقيت <bdi dir="ltr">{dmy(editing.date)}</bdi> — {WEEKDAYS_AR[weekdayOf(editing.date)]}</h3>
             <Grid cols={3}>
               {TIME_KEYS.map((k) => <Field key={k} label={T_AR[k]}><TimeInput value={editing[k]} onCommit={(v) => setEditing({ ...editing, [k]: v })} /></Field>)}
               {weekdayOf(editing.date) === 5 && <Field label="بداية الجمعة (اختياري)"><TimeInput value={editing.jumuah ?? ''} onCommit={(v) => setEditing({ ...editing, jumuah: v || undefined })} /></Field>}

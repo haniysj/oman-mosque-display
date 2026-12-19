@@ -1,5 +1,6 @@
 /** Small form kit for the administration panel (Hani's palette, Cairo, RTL). */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { dmy, parseDmy } from './dates';
 
 export function Card({ title, icon, actions, children, tone }: { title?: ReactNode; icon?: ReactNode; actions?: ReactNode; children: ReactNode; tone?: 'warn' | 'error' | 'ok' }) {
   const toneCls = tone === 'warn' ? 'border-saffron bg-saffron-soft/40' : tone === 'error' ? 'border-rose bg-rose-soft/40' : tone === 'ok' ? 'border-teal bg-teal-soft/40' : 'border-line bg-white';
@@ -57,8 +58,30 @@ export function TimeInput({ value, onCommit, allowEmpty = true }: { value: strin
   return <input type="time" className={`${inputCls} text-center`} dir="ltr" value={value} onChange={(e) => { if (e.target.value || allowEmpty) onCommit(e.target.value); }} />;
 }
 
-export function DateInput({ value, onCommit }: { value: string; onCommit: (v: string) => void }) {
-  return <input type="date" className={`${inputCls} text-center`} dir="ltr" value={value} onChange={(e) => { if (e.target.value) onCommit(e.target.value); }} />;
+/** A date field shown as dd/mm/yyyy (the month in the middle), with a calendar button. Value is "YYYY-MM-DD". */
+export function DateInput({ value, onCommit, testId }: { value: string; onCommit: (v: string) => void; testId?: string }) {
+  const [v, setV] = useState(value ? dmy(value) : '');
+  const [bad, setBad] = useState(false);
+  const pick = useRef<HTMLInputElement>(null);
+  useEffect(() => { setV(value ? dmy(value) : ''); setBad(false); }, [value]);
+  const commit = () => {
+    if (!v.trim()) { setBad(false); return; }
+    const iso = parseDmy(v);
+    if (!iso) { setBad(true); return; }
+    setBad(false); setV(dmy(iso)); if (iso !== value) onCommit(iso);
+  };
+  const openPicker = () => { const el = pick.current; if (!el) return; try { (el as HTMLInputElement & { showPicker?: () => void }).showPicker?.(); } catch { el.focus(); el.click(); } };
+  return (
+    <div className="relative w-full" dir="ltr">
+      <input className={`${inputCls} pl-11 text-center ${bad ? 'border-rose' : ''}`} dir="ltr" inputMode="numeric" placeholder="dd/mm/yyyy" value={v} data-testid={testId}
+        onChange={(e) => setV(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
+      <button type="button" aria-label="اختيار التاريخ من التقويم" onClick={openPicker} className="absolute left-1.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-teal hover:bg-teal-soft">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 10h18" /></svg>
+      </button>
+      <input ref={pick} type="date" tabIndex={-1} aria-hidden className="pointer-events-none absolute bottom-0 left-0 h-0 w-0 opacity-0" value={value}
+        onChange={(e) => { if (e.target.value) onCommit(e.target.value); }} />
+    </div>
+  );
 }
 
 export function Select<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { value: T; label: string }[] }) {

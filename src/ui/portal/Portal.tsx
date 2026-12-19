@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { adminLogin, adminLoginOffline, adminLogout, getCloud, listMosquePasswords, listMosques, listTimetables, useCloud, type MosqueSummary, type TimetableSummary } from '../../services/cloud';
 import { locationLabel } from '../../domain/oman';
 import { IconAlert, IconCheck, IconClose, IconClock, IconEye, IconLock, IconLogout, IconMosque, IconRestore, IconSettings } from '../common/icons';
+import { dmyAt } from '../admin/dates';
 
 export function Portal({ onOpenAdmin }: { onOpenAdmin: () => void }) {
   const cloud = useCloud();
@@ -92,9 +93,7 @@ function SignIn() {
 // ------------------------------------------------------------------ dashboard
 
 const fmtDate = (iso: string) => {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  return isNaN(+d) ? '—' : new Intl.DateTimeFormat('ar-OM', { timeZone: 'Asia/Muscat', day: 'numeric', month: 'short', year: 'numeric' }).format(d);
+  return dmyAt(iso);
 };
 
 function Dashboard() {

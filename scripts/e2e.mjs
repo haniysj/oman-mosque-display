@@ -345,6 +345,19 @@ for (const tab of ['timetable', 'iqamah', 'friday', 'quiet', 'adhkar', 'diagnost
   const st2 = await page.evaluate(async () => { const d = await new Promise((r) => { const q = indexedDB.open('oman-mosque-display', 1); q.onsuccess = () => r(q.result); }); return new Promise((r) => { const g = d.transaction('kv').objectStore('kv').get('config'); g.onsuccess = () => r(g.result.announcements[0]); }); });
   ok('announcement settings: two moments (before the iqamah + after the adhkar 4 min) saved', st2.mode === 'prayer' && st2.slots?.length === 2 && st2.slots[0].anchor === 'beforeIqamah' && st2.slots[0].offsetMin === 5 && st2.slots[1].anchor === 'afterAdhkar' && st2.slots[1].durationMin === 4 && st2.prayers.length === 5, JSON.stringify(st2).slice(0, 200));
   await page.getByTestId('ann-0').screenshot({ path: `${OUT}/admin-announcements-prayer.png` });
+  await page.getByTestId('ann-from-0').fill('25/12/2026'); await page.getByTestId('ann-text-0').click(); await page.clock.runFor(500);
+  const st3 = await page.evaluate(async () => { const d = await new Promise((r) => { const q = indexedDB.open('oman-mosque-display', 1); q.onsuccess = () => r(q.result); }); return new Promise((r) => { const g = d.transaction('kv').objectStore('kv').get('config'); g.onsuccess = () => r(g.result.announcements[0]); }); });
+  ok('dates: typed 25/12/2026 is saved as 25 December', st3.fromDate === '2026-12-25', st3.fromDate);
+  ok('dates: field shows dd/mm/yyyy', (await page.getByTestId('ann-from-0').inputValue()) === '25/12/2026');
+  await page.getByTestId('ann-from-0').fill('31/02/2026'); await page.getByTestId('ann-text-0').click(); await page.clock.runFor(500);
+  ok('dates: an impossible date is not saved', (await page.evaluate(async () => { const d = await new Promise((r) => { const q = indexedDB.open('oman-mosque-display', 1); q.onsuccess = () => r(q.result); }); return new Promise((r) => { const g = d.transaction('kv').objectStore('kv').get('config'); g.onsuccess = () => r(g.result.announcements[0].fromDate); }); })) === '2026-12-25');
+  ok('control panel: no «Prepared by» line', !(await page.locator('body').innerText()).includes('Prepared by'));
+  { const iso = []; for (const t of ['cloud', 'timetable', 'mosqueTimes', 'iqamah', 'quiet', 'hijri', 'mosqueHijri', 'diagnostics']) {
+      const b = page.getByTestId(`nav-${t}`); if (!(await b.count())) continue;
+      await b.click(); await page.clock.runFor(600);
+      const m = (await page.locator('.admin-root main').innerText()).match(/\b\d{4}-\d{2}-\d{2}\b/g); if (m) iso.push(`${t}: ${m.slice(0, 3).join(',')}`); }
+    ok('control panel: no year-first dates shown', !iso.length, iso.join(' | ')); }
+  await page.getByTestId('nav-announcements').click(); await page.clock.runFor(600);
   await page.getByRole('button', { name: 'معاينة' }).click(); await page.clock.runFor(800);
   ok('announcement settings: preview', (await page.getByTestId('announcement').count()) === 1);
   await page.screenshot({ path: `${OUT}/admin-announcement-preview.png` });
@@ -365,7 +378,7 @@ for (const tab of ['timetable', 'iqamah', 'friday', 'quiet', 'adhkar', 'diagnost
   const card = page.getByTestId('sleep-card');
   await card.getByRole('button', { name: 'إضافة فترة' }).click(); await page.clock.runFor(300);
   const t = await card.textContent();
-  ok('power saving: a period 22:00 today → 03:00 tomorrow is added', t.includes('2026-10-10') && t.includes('2026-10-11') && t.includes('22:00') && t.includes('03:00'), t.slice(0, 300));
+  ok('power saving: a period 22:00 today → 03:00 tomorrow is added', t.includes('10/10/2026') && t.includes('11/10/2026') && t.includes('22:00') && t.includes('03:00'), t.slice(0, 300));
   await card.locator('select').first().selectOption('daily'); await page.clock.runFor(300);
   ok('power saving: daily period crosses midnight', (await card.textContent()).includes('من اليوم التالي'));
   await card.screenshot({ path: `${OUT}/admin-sleep.png` });

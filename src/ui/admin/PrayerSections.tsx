@@ -11,6 +11,7 @@ import { getGlobalHijri, setGlobalHijri } from '../../services/cloud';
 import { updateConfig, useApp } from '../../store/appStore';
 import { Badge, Btn, Card, DateInput, Field, Grid, Note, NumberInput, Select, TextInput, TimeInput, Toggle } from './kit';
 import { IconPlus, IconRestore, IconTrash } from '../common/icons';
+import { dmy } from './dates';
 
 const P_AR: Record<PrayerKey, string> = { fajr: 'الفجر', dhuhr: 'الظهر', asr: 'العصر', maghrib: 'المغرب', isha: 'العشاء' };
 const HOW_AR: Record<string, string> = { exception: 'استثناء بتاريخ', lock: 'مثبّت', record: 'من الجدول', weekday: 'قاعدة يوم', fixed: 'وقت ثابت', delay: 'بعد الأذان', friday: 'إعداد الجمعة', 'friday-fallback': 'مؤقت (الجمعة غير مضبوطة)' };
@@ -30,11 +31,11 @@ function TodayPreview({ cfg, schedule }: { cfg: AppConfig; schedule: PrayerSched
   const [offset, setOffset] = useState(0);
   const date = addDays(muscatDateKey(now()), offset);
   const rec = schedule?.days[date];
-  if (!rec) return <Note tone="warn">لا توجد مواقيت لتاريخ {date} في جدول ولاية هذا المسجد — لا يمكن عرض المعاينة.</Note>;
+  if (!rec) return <Note tone="warn">لا توجد مواقيت لتاريخ {dmy(date)} في جدول ولاية هذا المسجد — لا يمكن عرض المعاينة.</Note>;
   const plan = buildDayPlan(rec, cfg);
   const f = (ms: number) => { const t = formatTimestamp(ms, cfg.display.timeFormat, 'western'); return `${t.text} ${t.period}`; };
   return (
-    <Card title={<>معاينة <bdi dir="ltr">{date}</bdi> — {WEEKDAYS_AR[weekdayOf(date)]}</>} actions={
+    <Card title={<>معاينة <bdi dir="ltr">{dmy(date)}</bdi> — {WEEKDAYS_AR[weekdayOf(date)]}</>} actions={
       <>
         <Btn small onClick={() => setOffset(offset - 1)}>اليوم السابق</Btn>
         <Btn small onClick={() => setOffset(0)}>اليوم</Btn>
@@ -135,7 +136,7 @@ function IqamahEditor({ cfg, schedule, set }: { cfg: AppConfig; schedule: Prayer
       <Card title="استثناءات بتاريخ محدد">
         <p className="m-0 mb-3 text-[13px] text-muted">أعلى أولوية: تحدد وقت الإقامة لصلاة واحدة في تاريخ واحد (مثل العيد أو مناسبة).</p>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
-          <input type="date" dir="ltr" className="h-11 rounded-xl border border-line px-3" value={exDate} onChange={(e) => setExDate(e.target.value)} />
+          <DateInput value={exDate} onCommit={setExDate} />
           <Select value={exPrayer} onChange={setExPrayer} options={[...PRAYER_KEYS.map((k) => ({ value: k as PrayerKey | 'jumuah', label: P_AR[k] })), { value: 'jumuah', label: 'الجمعة' }]} />
           <TimeInput value={exTime} onCommit={setExTime} />
           <Btn kind="primary" disabled={!exDate || !exTime} onClick={() => { set((c) => { c.iqamah.dateExceptions = [...c.iqamah.dateExceptions.filter((e) => !(e.date === exDate && e.prayer === exPrayer)), { id: `ex-${Date.now()}`, date: exDate, prayer: exPrayer, time: exTime }].sort((a, b) => a.date.localeCompare(b.date)); }); setExTime(''); }}><IconPlus size={16} />إضافة</Btn>
@@ -144,7 +145,7 @@ function IqamahEditor({ cfg, schedule, set }: { cfg: AppConfig; schedule: Prayer
           <ul className="m-0 mt-3 flex list-none flex-col gap-1.5 p-0">
             {iq.dateExceptions.map((e) => (
               <li key={e.id} className="flex items-center justify-between gap-2 rounded-xl border border-line px-3 py-2 text-[14px]">
-                <span><bdi dir="ltr">{e.date}</bdi> — إقامة {e.prayer === 'jumuah' ? 'الجمعة' : P_AR[e.prayer]} <b dir="ltr">{e.time}</b></span>
+                <span><bdi dir="ltr">{dmy(e.date)}</bdi> — إقامة {e.prayer === 'jumuah' ? 'الجمعة' : P_AR[e.prayer]} <b dir="ltr">{e.time}</b></span>
                 <button className="rounded-lg p-1.5 text-rose hover:bg-rose-soft" aria-label="حذف الاستثناء" onClick={() => set((c) => { c.iqamah.dateExceptions = c.iqamah.dateExceptions.filter((x) => x.id !== e.id); })}><IconTrash size={16} /></button>
               </li>
             ))}
@@ -354,7 +355,7 @@ function SleepCard() {
     x.periods.push({ id: `sl-${Date.now().toString(36)}`, enabled: true, repeat: 'once', fromDate: today, from: '22:00', toDate: addDays(today, 1), to: '03:00' });
   });
   const valid = (p: SleepPeriod) => p.repeat === 'daily' ? p.from !== p.to : `${p.toDate}T${p.to}` > `${p.fromDate}T${p.from}`;
-  const fmtD = (d: string) => `${WEEKDAYS_AR[weekdayOf(d)]} ${d}`;
+  const fmtD = (d: string) => `${WEEKDAYS_AR[weekdayOf(d)]} ${dmy(d)}`;
   return (
     <Card title="الشاشة السوداء لتوفير الطاقة" actions={s.enabled && s.periods.some((p) => p.enabled) ? <Badge tone="teal">مفعّلة</Badge> : <Badge tone="muted">غير مفعّلة</Badge>}>
       <div className="flex flex-col gap-3" data-testid="sleep-card">

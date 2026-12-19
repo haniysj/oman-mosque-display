@@ -16,6 +16,7 @@ import { Badge, Btn, Card, download, Field, Grid, Note, NumberInput, Range, read
 import { IconDown, IconDownload, IconEdit, IconFileJson, IconPlus, IconRestore, IconTrash, IconUp } from '../common/icons';
 import { SOURCE_AR } from './TimetableSection';
 import { THEME_LABELS } from '../display/Background';
+import { dmy } from './dates';
 
 declare const __APP_VERSION__: string;
 declare const __BUILD_ID__: string;
@@ -372,7 +373,7 @@ export function DiagnosticsSection({ onSimulate }: { onSimulate: (at: number, sp
         <dl className="m-0 grid grid-cols-1 gap-x-6 gap-y-2 text-[14px] sm:grid-cols-2">
           {[
             ['الوقت (مسقط)', <bdi dir="ltr" key="t">{f(n)}</bdi>],
-            ['التاريخ المعتمد', <bdi dir="ltr" key="d">{st.today}</bdi>],
+            ['التاريخ المعتمد', <bdi dir="ltr" key="d">{dmy(st.today)}</bdi>],
             ['الأذان القادم', st.nextAdhan ? <span key="a">{st.nextAdhan.label} — <bdi dir="ltr">{f(st.nextAdhan.at)}</bdi></span> : '—'],
             ['الإقامة القادمة', st.nextIqamah ? <span key="i">{st.nextIqamah.label} — <bdi dir="ltr">{f(st.nextIqamah.at)}</bdi></span> : '—'],
             ['حالة العرض', `${PH[st.phase]}${st.sleep ? ' (توفير الطاقة)' : ''}${st.suppressedByMobile ? ' (مستثنى: هاتف)' : ''}${st.countdown ? ` · عد تنازلي ${st.countdown.seconds}ث` : ''}`],

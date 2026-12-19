@@ -151,7 +151,7 @@ export function AnnouncementsSection() {
                   onBlur={(e) => { const n = Number(e.target.value.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/[٫,]/g, '.')); if (Number.isFinite(n) && n > 0) setA(a.id, (b) => { b.durationMin = Math.round(n * 100) / 100; }); else e.target.value = String(a.durationMin); }} />
               </Field>
               )}
-              <Field label="من تاريخ (اختياري)"><div className="flex gap-1"><DateInput value={a.fromDate} onCommit={(v) => setA(a.id, (b) => { b.fromDate = v; })} />{a.fromDate && <button className="px-2 text-muted" onClick={() => setA(a.id, (b) => { b.fromDate = ''; })}>×</button>}</div></Field>
+              <Field label="من تاريخ (اختياري)"><div className="flex gap-1"><DateInput testId={`ann-from-${i}`} value={a.fromDate} onCommit={(v) => setA(a.id, (b) => { b.fromDate = v; })} />{a.fromDate && <button className="px-2 text-muted" onClick={() => setA(a.id, (b) => { b.fromDate = ''; })}>×</button>}</div></Field>
               <Field label="إلى تاريخ (اختياري)"><div className="flex gap-1"><DateInput value={a.toDate} onCommit={(v) => setA(a.id, (b) => { b.toDate = v; })} />{a.toDate && <button className="px-2 text-muted" onClick={() => setA(a.id, (b) => { b.toDate = ''; })}>×</button>}</div></Field>
             </Grid>
             <Field label="الأيام">

@@ -12,8 +12,9 @@ import { useOnline } from '../../services/platform';
 import { Badge, Btn, Card, Field, Grid, Note, Select, useConfirm } from './kit';
 import { ScreenPreview } from '../portal/Portal';
 import { IconCheck, IconEye, IconDownload, IconEdit, IconLock, IconPlus, IconRestore, IconTrash, IconWifiOff } from '../common/icons';
+import { dmyAt } from './dates';
 
-const fmt = (iso: string | null) => { if (!iso) return '—'; try { return new Date(iso).toLocaleString('ar-OM-u-nu-latn', { timeZone: 'Asia/Muscat', dateStyle: 'medium', timeStyle: 'short' }); } catch { return iso; } };
+const fmt = (iso: string | null) => dmyAt(iso, true);
 const linkFor = (code: string) => `${location.origin}/m/${code}`;
 const inputCls = 'h-11 w-full rounded-xl border border-line bg-white px-3 text-[15px] text-ink outline-none focus:border-teal focus:ring-2 focus:ring-teal-soft';
 
