@@ -229,6 +229,8 @@ export interface AppConfig {
   /** This mosque's own changes to its wilayat timetable: date → times (HH:MM) that replace the
    *  wilayat's. Never changes the wilayat table or other mosques. */
   timeOverrides?: Record<string, Partial<Record<TimeKey | 'jumuah', string>>>;
+  /** This mosque's announcements (text or picture) shown at set times. */
+  announcements?: Announcement[];
 }
 
 export interface ApplicationBackup {
@@ -246,4 +248,22 @@ export interface LogEntry {
   at: string;
   level: 'info' | 'warn' | 'error';
   message: string;
+}
+
+/** An announcement shown nearly full screen at set times, for a set length (per mosque). */
+export interface Announcement {
+  id: string;
+  enabled: boolean;
+  kind: 'text' | 'image';
+  title: string;
+  text: string;
+  /** image as a data: URL (resized on upload) */
+  image: string;
+  /** start times HH:MM (Muscat) */
+  times: string[];
+  /** 'all' = every day, otherwise weekdays 0 (Sun) … 6 (Sat) */
+  days: 'all' | number[];
+  fromDate: string; // YYYY-MM-DD or ''
+  toDate: string; // YYYY-MM-DD or ''
+  durationMin: number;
 }

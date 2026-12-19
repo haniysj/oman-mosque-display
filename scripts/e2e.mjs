@@ -291,6 +291,50 @@ for (const tab of ['timetable', 'iqamah', 'friday', 'quiet', 'adhkar', 'diagnost
   await ctx.close();
 }
 
+// Announcements (per mosque): shown at set times, nearly full screen, main screen blurred around
+{
+  const ANN = (p) => (b) => { b.config.announcements = [{ id: 'x', enabled: true, kind: 'text', title: 'محاضرة الليلة', text: 'محاضرة بعد صلاة العشاء\nيلقيها الشيخ', image: '', times: ['13:30'], days: 'all', fromDate: '', toDate: '', durationMin: 2, ...p }]; return b; };
+  await shot(browser, { name: 'announcement-tv', w: 1920, h: 1080, at: muscat(SAT, '13:30:20'), ua: TV_UA, mutate: ANN({}),
+    check: async (p) => {
+      const ov = p.getByTestId('announcement');
+      ok('announcement: shown at its time', (await ov.count()) === 1 && (await ov.textContent()).includes('محاضرة الليلة'));
+      ok('announcement: main screen blurred around it', /blur/.test(await ov.evaluate((e) => getComputedStyle(e).backdropFilter || getComputedStyle(e).webkitBackdropFilter || '')));
+      await p.clock.runFor(2 * 60_000);
+      ok('announcement: gone after its length', (await p.getByTestId('announcement').count()) === 0);
+    } });
+  await shot(browser, { name: 'announcement-phone', w: IPHONE.viewport.width, h: IPHONE.viewport.height, at: muscat(SAT, '13:30:20'), ua: IPHONE.userAgent, isMobile: true, mutate: ANN({}),
+    check: async (p) => ok('announcement: also on phones', (await p.getByTestId('announcement').count()) === 1) });
+  await shot(browser, { name: 'announcement-quiet', w: 1920, h: 1080, at: muscat(SAT, '15:35:00'), ua: TV_UA, mutate: ANN({ times: ['15:34'], durationMin: 10 }),
+    check: async (p) => ok('announcement: never over the black screen', (await p.getByTestId('announcement').count()) === 0) });
+  const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAJCAIAAAC0SDtlAAAAGklEQVR4nGNgGNTg/wcGBgYGRgYGBgYGBgAAvwAD7wUf5QAAAABJRU5ErkJggg==';
+  await shot(browser, { name: 'announcement-image', w: 1920, h: 1080, at: muscat(SAT, '13:30:20'), ua: TV_UA, mutate: ANN({ kind: 'image', image: PNG, title: '' }),
+    check: async (p) => ok('announcement: a picture', (await p.locator('[data-testid="announcement"] img.ann-img').count()) === 1) });
+
+  // settings: a mosque supervisor / admin adds one
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' });
+  await ctx.addInitScript(SCREEN_INIT);
+  const page = await ctx.newPage(); const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+  await page.clock.install({ time: muscat(SAT, '15:20:00') });
+  await seed(page);
+  await page.evaluate(() => sessionStorage.setItem('omd-admin-tab', 'announcements'));
+  await adminLogin(ctx);
+  await page.goto(BASE + SCREEN + '#/admin'); await page.reload(); await page.clock.runFor(800);
+  await adminLogin(ctx, page); await page.clock.runFor(800); await enterLocal(page);
+  await page.getByRole('button', { name: 'إعلان جديد' }).click(); await page.clock.runFor(300);
+  await page.getByPlaceholder('مثال: محاضرة الجمعة').fill('درس الفجر'); await page.getByPlaceholder('مثال: محاضرة الجمعة').press('Enter');
+  await page.getByTestId('ann-text-0').fill('درس بعد صلاة الفجر يومياً'); await page.getByTestId('ann-dur-0').click();
+  await page.getByTestId('ann-dur-0').fill('1.5'); await page.getByTestId('ann-text-0').click(); await page.clock.runFor(500);
+  await page.getByRole('button', { name: 'وقت آخر' }).click(); await page.clock.runFor(300);
+  const stored = await page.evaluate(async () => { const d = await new Promise((r) => { const q = indexedDB.open('oman-mosque-display', 1); q.onsuccess = () => r(q.result); }); return new Promise((r) => { const g = d.transaction('kv').objectStore('kv').get('config'); g.onsuccess = () => r(g.result.announcements); }); });
+  ok('announcement settings: saved for this mosque (title, text, length 1.5 min, two times)', stored?.length === 1 && stored[0].title === 'درس الفجر' && stored[0].text.includes('الفجر') && stored[0].durationMin === 1.5 && stored[0].times.length === 2, JSON.stringify(stored));
+  await page.screenshot({ path: `${OUT}/admin-announcements.png`, fullPage: true });
+  await page.getByRole('button', { name: 'معاينة' }).click(); await page.clock.runFor(800);
+  ok('announcement settings: preview', (await page.getByTestId('announcement').count()) === 1);
+  await page.screenshot({ path: `${OUT}/admin-announcement-preview.png` });
+  ok('announcement settings: no JS errors', !errs.length, errs.join('|'));
+  await ctx.close();
+}
+
 // Power-saving periods (settings)
 {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' });

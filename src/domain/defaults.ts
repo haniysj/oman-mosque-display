@@ -92,6 +92,7 @@ export function defaultConfig(): AppConfig {
     },
     calc: { profile: null, autoExtend: true, useMosqueCoords: false },
     timeOverrides: {},
+    announcements: [],
   };
 }
 
@@ -169,6 +170,7 @@ export function mergeConfig(stored: unknown): AppConfig {
   if (s.iqamah?.weekdayRules) merged.iqamah.weekdayRules = s.iqamah.weekdayRules;
   // this mosque's own timetable changes — a sparse map, taken as stored
   merged.timeOverrides = s.timeOverrides && typeof s.timeOverrides === 'object' ? s.timeOverrides : {};
+  merged.announcements = Array.isArray(s.announcements) ? s.announcements : [];
   merged.dataVersion = DATA_VERSION;
   return merged;
 }

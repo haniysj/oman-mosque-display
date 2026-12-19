@@ -19,6 +19,9 @@ import { ReminderBell } from './ReminderBell';
 import { bindingFromUrl, getCloud, useCloud } from '../../services/cloud';
 import { setMosqueAppTitle } from '../../services/mosqueApp';
 import { MosqueLoading } from './MosqueLoading';
+import { AnnouncementView } from './AnnouncementOverlay';
+import { activeAnnouncement } from '../../core/announcements';
+import { now as clockNow } from '../../services/clock';
 
 const PRAYER_NAMES: Record<PrayerKey, string> = { fajr: 'الفجر', dhuhr: 'الظهر', asr: 'العصر', maghrib: 'المغرب', isha: 'العشاء' };
 const STAGE_W = 1920, STAGE_H = 1080;
@@ -234,6 +237,8 @@ export function DisplayScreen({ onOpenAdmin, adminOpen }: { onOpenAdmin: () => v
       )}
       {picker && <MosquePicker current={cloudCode} onClose={() => setPicker(false)} />}
       {fadeOut && <div className="quiet-fadeout" aria-hidden />}
+      {/* announcements: only on the normal screen (never over an adhan, iqamah, black screen or adhkar) */}
+      {state.phase === 'normal' && (() => { const ann = activeAnnouncement(cfg.announcements, clockNow()); return ann ? <AnnouncementView key={ann.key} a={ann.a} /> : null; })()}
     </div>
   );
 }

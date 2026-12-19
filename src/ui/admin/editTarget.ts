@@ -114,7 +114,7 @@ export async function saveTarget(pending?: Remote) {
   put({ saving: true, error: '', msg: '' });
   try {
     const fresh = await getMosqueConfig(r.code);
-    const merged: AppConfig = { ...fresh, iqamah: r.cfg.iqamah, friday: r.cfg.friday, hijri: r.cfg.hijri, quiet: r.cfg.quiet, adhkar: r.cfg.adhkar, timeOverrides: r.cfg.timeOverrides ?? {}, display: { ...fresh.display, ...r.cfg.display } };
+    const merged: AppConfig = { ...fresh, iqamah: r.cfg.iqamah, friday: r.cfg.friday, hijri: r.cfg.hijri, quiet: r.cfg.quiet, adhkar: r.cfg.adhkar, timeOverrides: r.cfg.timeOverrides ?? {}, announcements: r.cfg.announcements ?? [], display: { ...fresh.display, ...r.cfg.display } };
     await saveMosqueSettings(r.code, merged, r.adhkar);
     // later edits made while saving stay pending (dirty) and are saved next
     const latest = st.remote && st.remote.code === r.code ? st.remote : null;
