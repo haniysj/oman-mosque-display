@@ -299,7 +299,10 @@ for (const tab of ['timetable', 'iqamah', 'friday', 'quiet', 'adhkar', 'diagnost
       const ov = p.getByTestId('announcement');
       ok('announcement: shown at its time', (await ov.count()) === 1 && (await ov.textContent()).includes('محاضرة الليلة'));
       ok('announcement: main screen blurred around it', /blur/.test(await ov.evaluate((e) => getComputedStyle(e).backdropFilter || getComputedStyle(e).webkitBackdropFilter || '')));
-      await p.clock.runFor(2 * 60_000);
+      ok('announcement: fades in', (await ov.evaluate((e) => getComputedStyle(e).animationName)) === 'annIn');
+      let n = 0; while (!(await p.locator('.ann-overlay.is-leaving').count()) && n++ < 400) await p.clock.runFor(500);
+      ok('announcement: fades out when its time ends', (await p.locator('.ann-overlay.is-leaving').evaluate((e) => getComputedStyle(e).animationName)) === 'annOut');
+      await p.clock.runFor(1500);
       ok('announcement: gone after its length', (await p.getByTestId('announcement').count()) === 0);
     } });
   await shot(browser, { name: 'announcement-phone', w: IPHONE.viewport.width, h: IPHONE.viewport.height, at: muscat(SAT, '13:30:20'), ua: IPHONE.userAgent, isMobile: true, mutate: ANN({}),

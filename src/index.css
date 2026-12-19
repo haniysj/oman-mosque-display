@@ -606,6 +606,10 @@ html, body { forced-color-adjust: none; }
 .ann-text { font-size: 4.6vmin; font-weight: 600; line-height: 1.7; white-space: pre-line; }
 @-webkit-keyframes annIn { from { opacity: 0; } to { opacity: 1; } }
 @keyframes annIn { from { opacity: 0; } to { opacity: 1; } }
+.ann-overlay { -webkit-animation-duration: .9s; animation-duration: .9s; }
+.ann-overlay.is-leaving { -webkit-animation: annOut .9s ease both; animation: annOut .9s ease both; pointer-events: none; }
+@-webkit-keyframes annOut { from { opacity: 1; } to { opacity: 0; } }
+@keyframes annOut { from { opacity: 1; } to { opacity: 0; } }
 @media (orientation: portrait) {
   .ann-overlay { padding: 6vh 4vw; }
   .ann-title { font-size: 7.5vmin; } .ann-text { font-size: 5.4vmin; } .ann-label { font-size: 3.4vmin; }
